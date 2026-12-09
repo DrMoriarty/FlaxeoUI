@@ -214,6 +214,13 @@ async function applyLanAddress(): Promise<void> {
   if (lanStatus.value?.enabled) await setLanSharing(true)
 }
 
+/** Switch Quick HTTP back to Secure HTTPS and persist through the normal sharing flow. */
+async function useHttpsTransport(): Promise<void> {
+  if (lanTransport.value === 'https') return
+  lanTransport.value = 'https'
+  await setLanSharing(lanStatus.value?.enabled ?? false)
+}
+
 async function rotateLanPairingCode(): Promise<void> {
   try {
     lanBusy.value = true
@@ -562,8 +569,17 @@ onUnmounted(() => {
                 v-if="lanTransport === 'http'"
                 class="mt-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-4 text-amber-800 dark:text-amber-300"
               >
-                Quick HTTP is not encrypted, allows generation only, expires after 15 minutes, and
-                is disabled after restart. Use it only on a trusted home network.
+                Quick LAN traffic is not encrypted; use it only on a trusted home network. Quick
+                HTTP allows generation only, expires after 15 minutes, and is disabled after
+                restart.
+                <button
+                  type="button"
+                  class="mt-2 block font-medium text-foreground hover:opacity-65 disabled:opacity-40"
+                  :disabled="lanBusy"
+                  @click="useHttpsTransport"
+                >
+                  Use HTTPS instead
+                </button>
               </div>
               <div
                 v-else-if="lanAccessLevel === 'control'"
