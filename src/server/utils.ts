@@ -39,24 +39,7 @@ export function appendLog(ctx: AppContext, msg: string): void {
   ctx.state.logBus.emit('log', msg)
 }
 
-export function listFiles(dir: string): string[] {
-  try {
-    if (!fs.existsSync(dir)) return []
-
-    const walk = (currentDir: string, relativeDir = ''): string[] =>
-      fs.readdirSync(currentDir, { withFileTypes: true }).flatMap((entry) => {
-        if (entry.name.startsWith('.')) return []
-
-        const relativePath = path.join(relativeDir, entry.name)
-        if (entry.isDirectory()) return walk(path.join(currentDir, entry.name), relativePath)
-        return entry.isFile() ? [relativePath] : []
-      })
-
-    return walk(dir).sort((a, b) => a.localeCompare(b))
-  } catch {
-    return []
-  }
-}
+export { listFiles } from '../shared/listFiles'
 
 export function modelDirectory(ctx: AppContext, subdir: string): string {
   return isModelDirectoryKey(subdir)
