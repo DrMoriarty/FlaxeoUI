@@ -76,6 +76,7 @@ findAvailablePort(ctx.port, ctx.host)
           await lanSecurity.start({
             enabled: true,
             address: process.env.FLAXEO_LAN_ADDRESS,
+            hostname: process.env.FLAXEO_LAN_HOSTNAME?.trim() || undefined,
             transport: process.env.FLAXEO_LAN_TRANSPORT === 'http' ? 'http' : 'https',
             accessLevel:
               process.env.FLAXEO_LAN_ACCESS_LEVEL === 'gallery' ||

@@ -14,12 +14,28 @@ export function isLoopbackAddress(address: string | undefined): boolean {
   )
 }
 
-export function hostMatchesAddress(hostHeader: string | undefined, address: string): boolean {
+// Exact hostname (no wildcards, no subdomain matching). Optional labels of
+// [a-zA-Z0-9] groups separated by dots, e.g. "vasya-ubuntu.local".
+const LAN_HOSTNAME_PATTERN =
+  /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/
+
+export function isValidLanHostname(hostname: string | undefined): hostname is string {
+  if (!hostname) return false
+  return LAN_HOSTNAME_PATTERN.test(hostname) && hostname.length <= 253
+}
+
+export function hostMatchesAddress(
+  hostHeader: string | undefined,
+  address: string,
+  hostname?: string
+): boolean {
   if (!hostHeader) return false
   const host = hostHeader.startsWith('[')
     ? hostHeader.slice(1, hostHeader.indexOf(']'))
     : hostHeader.split(':')[0]
-  return normalizeIpAddress(host) === normalizeIpAddress(address)
+  if (normalizeIpAddress(host) === normalizeIpAddress(address)) return true
+  if (isValidLanHostname(hostname) && host.toLowerCase() === hostname.toLowerCase()) return true
+  return false
 }
 
 export function loopbackHostAllowed(hostHeader: string | undefined): boolean {

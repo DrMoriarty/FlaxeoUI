@@ -20,6 +20,7 @@ import { cleanMemberName } from '../shared/library'
 import {
   hostMatchesAddress,
   isLoopbackAddress,
+  isValidLanHostname,
   loopbackHostAllowed,
   loopbackOriginAllowed,
   normalizeIpAddress
@@ -35,6 +36,7 @@ const QUICK_SESSION_COOKIE = 'flaxeo-local'
 interface LanConfig {
   enabled: boolean
   address?: string
+  hostname?: string
   transport?: LanTransport
   accessLevel?: LanAccessLevel
   keyPath?: string
@@ -79,6 +81,7 @@ function securityHeaders(response: Response): void {
 export function createLanSecurity(app: Express, ctx: AppContext) {
   let lanServer: http.Server | https.Server | null = null
   let address: string | null = null
+  let hostname: string | null = null
   let port: number | null = null
   let transport: LanTransport = 'https'
   let accessLevel: LanAccessLevel = 'generation'
@@ -140,6 +143,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     const current = lanServer
     lanServer = null
     address = null
+    hostname = null
     port = null
     certificateFingerprint = null
     if (current)
@@ -187,6 +191,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     const previous = lanServer
     lanServer = server
     address = config.address
+    hostname = isValidLanHostname(config.hostname) ? config.hostname.toLowerCase() : null
     port = selectedPort
     transport = nextTransport
     accessLevel = nextAccessLevel
@@ -291,7 +296,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       response.status(403).json({ error: 'LAN listener not available' })
       return
     }
-    if (!hostMatchesAddress(request.headers.host, address)) {
+    if (!hostMatchesAddress(request.headers.host, address, hostname || undefined)) {
       response.status(403).json({ error: 'Host not allowed' })
       return
     }
