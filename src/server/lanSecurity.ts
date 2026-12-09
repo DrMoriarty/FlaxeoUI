@@ -127,6 +127,12 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     }
   }
 
+  function lanUrl(): string | null {
+    if (!lanServer?.listening || !port) return null
+    const host = hostname ?? address
+    return host ? `${transport}://${host}:${port}` : null
+  }
+
   function status(): Omit<LanSharingStatus, 'interfaces'> {
     clearExpiredSessions()
     if (lanServer?.listening && pairingExpiresAt <= Date.now()) rotatePairingCode()
@@ -135,7 +141,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       transport,
       accessLevel,
       selectedAddress: address,
-      url: address && port ? `${transport}://${address}:${port}` : null,
+      url: lanUrl(),
       pairingCode: lanServer?.listening ? pairingCode : null,
       pairingExpiresAt: lanServer?.listening ? pairingExpiresAt : null,
       certificateFingerprint,
@@ -222,17 +228,18 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     pairingAttempts.clear()
     ctx.state.networkStatus.lan = {
       enabled: true,
-      url: `${transport}://${address}:${port}`
+      url: lanUrl()
     }
-    console.log(
-      `[Server] ${transport === 'https' ? 'Secure' : 'Quick'} LAN UI: ${transport}://${address}:${port}`
-    )
-    console.log(
-      `[Server] LAN pairing link: ${buildLanPairingUrl(
-        `${transport}://${address}:${port}`,
-        pairingCode
-      )} (one-time code, valid for ${PAIRING_LIFETIME_MS / 60_000} minutes)`
-    )
+    const lanDisplayUrl = lanUrl()
+    if (lanDisplayUrl)
+      console.log(`[Server] ${transport === 'https' ? 'Secure' : 'Quick'} LAN UI: ${lanDisplayUrl}`)
+    if (lanDisplayUrl)
+      console.log(
+        `[Server] LAN pairing link: ${buildLanPairingUrl(
+          lanDisplayUrl,
+          pairingCode
+        )} (one-time code, valid for ${PAIRING_LIFETIME_MS / 60_000} minutes)`
+      )
     if (previous) {
       previous.close()
       previous.closeAllConnections()
