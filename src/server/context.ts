@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import type { AppContext, BackendConfig, Paths } from './types'
 import { MODEL_DIRECTORY_KEYS, type ResolvedStoragePaths } from '../shared/storage'
+import { envBackendDir, FLAXEO_BACKEND_PATH_ENV } from '../shared/backendPaths'
 
 function getArg(args: string[], name: string, fallback: string): string {
   const index = args.indexOf(name)
@@ -93,6 +94,8 @@ export function createContext(): AppContext {
   const resourcesPath = process.env.FLAXEO_RESOURCES_PATH || process.cwd()
   // Writable root (Linux AppImage: userData/data). Falls back to resources/cwd.
   const dataPath = process.env.FLAXEO_DATA_PATH || resourcesPath
+  // FLAXEO_BACKEND_PATH: use a directory the user points at instead of backend/custom|releases.
+  const envBackend = envBackendDir(process.env[FLAXEO_BACKEND_PATH_ENV])
   const storage = loadStoragePaths(dataPath)
   const paths: Paths = {
     root: dataPath,
@@ -103,12 +106,15 @@ export function createContext(): AppContext {
     modelDirs: storage.modelDirs,
     outputDir: storage.outputDir,
     tempDir: storage.tempDir,
-    configFile: path.join(dataPath, 'backend-config.json')
+    configFile: path.join(dataPath, 'backend-config.json'),
+    backendPathSource: envBackend ? 'env' : 'config',
+    envBackendDir: envBackend
   }
 
   console.log('[Server] Mode:', process.env.FLAXEO_PACKAGED === '1' ? 'PACKAGED' : 'DEVELOPMENT')
   console.log('[Server] Resources path:', resourcesPath)
   console.log('[Server] Data path:', dataPath)
+  if (envBackend) console.log('[Server] Backend path (env override):', envBackend)
 
   ensureDirectories(paths)
 
@@ -143,9 +149,10 @@ export function createContext(): AppContext {
     paths,
     state,
     getActiveBackendPath: () =>
-      state.backendConfig.activeVersion === 'custom'
+      envBackend ??
+      (state.backendConfig.activeVersion === 'custom'
         ? paths.customDir
-        : path.join(paths.releasesDir, state.backendConfig.activeVersion),
+        : path.join(paths.releasesDir, state.backendConfig.activeVersion)),
     saveBackendConfig: () => {
       fs.writeFileSync(paths.configFile, JSON.stringify(state.backendConfig, null, 2))
     }

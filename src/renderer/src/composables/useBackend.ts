@@ -24,6 +24,9 @@ export interface BackendConfig {
   installed?: InstalledBuild[]
   activeBackendPath: string
   activeBackendValid: boolean
+  /** Where activeBackendPath comes from: FLAXEO_BACKEND_PATH override or the installed config. */
+  backendPathSource?: 'env' | 'config'
+  envBackendPath?: string | null
   activeBackendPlatformMismatch?: boolean
   hostPlatform?: string
   customDir?: string

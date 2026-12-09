@@ -11,6 +11,7 @@ import {
 } from '../shared/sdArgHelpers'
 import { listLoraFiles, loraLookupNames, normalizeLoraName } from '../shared/loraFiles'
 import { backendPlatformMismatch } from '../shared/backendRelease'
+import { backendBinaryName, backendDirHasBinaries } from '../shared/backendPaths'
 import { cachedHelp, hasFlagCached } from './capabilitiesCache'
 import { appendCliOptions } from '../shared/sdOptionCatalog'
 
@@ -22,8 +23,8 @@ export function getSdServerPath(ctx: AppContext): string {
   return getBackendBinaryPath(ctx, 'sd-server')
 }
 
-function getBackendBinaryPath(ctx: AppContext, name: string): string {
-  return path.join(ctx.getActiveBackendPath(), process.platform === 'win32' ? `${name}.exe` : name)
+function getBackendBinaryPath(ctx: AppContext, name: 'sd-cli' | 'sd-server'): string {
+  return path.join(ctx.getActiveBackendPath(), backendBinaryName(name, process.platform))
 }
 
 /**
@@ -39,11 +40,7 @@ export function backendDirPlatformMismatch(dir: string): boolean {
 }
 
 export function backendHasBinaries(dir: string): boolean {
-  const hasServer =
-    fs.existsSync(path.join(dir, 'sd-server')) || fs.existsSync(path.join(dir, 'sd-server.exe'))
-  const hasCli =
-    fs.existsSync(path.join(dir, 'sd-cli')) || fs.existsSync(path.join(dir, 'sd-cli.exe'))
-  return hasServer && hasCli
+  return backendDirHasBinaries(dir, fs.existsSync)
 }
 
 export function addModelArgs(ctx: AppContext, args: string[], body: JsonObject): void {

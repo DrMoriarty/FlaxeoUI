@@ -4,7 +4,7 @@ import type { Express } from 'express'
 import type { AppContext } from '../types'
 import { appendLog, errorMessage, modelDirectory } from '../utils'
 import { MODEL_DIRECTORY_KEYS, resolveModelDirectoryKey } from '../../shared/storage'
-import { getSdCliPath } from '../sd'
+import { backendHasBinaries } from '../sd'
 import { loadedModelStatus, stopLoadedModel } from '../loadedModel'
 import { downloadFile, listFiles } from '../utils'
 import { getModelsPayload, invalidateModelsCache } from '../modelsCache'
@@ -273,7 +273,8 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
       running: loaded.running,
       loadedModel: loaded.enabled ? { status: loaded.status, model: loaded.model } : null,
       activeVersion: ctx.state.backendConfig.activeVersion,
-      activeBackendValid: fs.existsSync(getSdCliPath(ctx))
+      activeBackendPath: ctx.getActiveBackendPath(),
+      activeBackendValid: backendHasBinaries(ctx.getActiveBackendPath())
     })
   })
 

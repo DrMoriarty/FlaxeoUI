@@ -3,6 +3,7 @@ import type { EventEmitter } from 'events'
 import type { Server } from 'http'
 import type { ModelDirectoryKey } from '../shared/storage'
 import type { GraphRunState } from '../shared/workflowGraph'
+import type { BackendPathSource } from '../shared/backendPaths'
 
 export type JsonObject = Record<string, unknown>
 
@@ -50,6 +51,10 @@ export interface Paths {
   outputDir: string
   tempDir: string
   configFile: string
+  /** Where the active backend folder comes from: env override or the config. */
+  backendPathSource: BackendPathSource
+  /** Absolute backend dir from FLAXEO_BACKEND_PATH, null when the env var is unset/invalid. */
+  envBackendDir: string | null
 }
 
 export interface NetworkStatus {

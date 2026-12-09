@@ -353,6 +353,8 @@ export function registerBackendRoutes(app: Express, ctx: AppContext): void {
       installedVersions: versions,
       installed: versions.map((version) => readBuildInfo(ctx, version)),
       activeBackendPath: activeBackend,
+      backendPathSource: ctx.paths.backendPathSource,
+      envBackendPath: ctx.paths.envBackendDir,
       activeBackendValid: backendHasBinaries(activeBackend),
       activeBackendPlatformMismatch: backendDirPlatformMismatch(activeBackend),
       hostPlatform: process.platform,
