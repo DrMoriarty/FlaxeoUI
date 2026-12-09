@@ -50,7 +50,13 @@ export function modelDirectory(ctx: AppContext, subdir: string): string {
 export function modelPath(ctx: AppContext, subdir: string, file?: string): string | undefined {
   if (!file || path.isAbsolute(file)) return undefined
   return (
-    resolveStoredPath(file, modelDirectory(ctx, subdir), [modelDirectory(ctx, subdir)]) || undefined
+    resolveStoredPath(
+      file,
+      modelDirectory(ctx, subdir),
+      [modelDirectory(ctx, subdir)],
+      'file',
+      'model'
+    ) || undefined
   )
 }
 

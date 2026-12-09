@@ -91,14 +91,14 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
-  // Primary weights dropped by path resolution (missing, case mismatch, or a
-  // symlink whose target lies outside the models tree — see resolveStoredPath).
+  // Primary weights dropped by path resolution (missing or renamed — see
+  // resolveStoredPath; symlinks themselves are followed and allowed).
   if (/MODEL_SYMLINK_OUTSIDE|symlink.*outside the models/i.test(text)) {
     return {
       title: 'Model file not reachable',
       detail:
-        'The selected model file is missing or resolves outside the models folder — a symlink pointing to another disk is shown in the UI but dropped at launch.',
-      hint: 'Move the file into the models folder or symlink it at the models root level, then refresh and re-select it.'
+        'The selected model file is missing or was renamed — it no longer exists under the models folder.',
+      hint: 'Refresh the models list and re-select the file, or re-add it if it was moved.'
     }
   }
 

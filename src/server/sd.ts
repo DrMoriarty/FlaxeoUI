@@ -94,12 +94,11 @@ export function addModelArgs(ctx: AppContext, args: string[], body: JsonObject):
 
 /**
  * sd-cli cannot run without primary weights. modelPath() silently drops files it
- * cannot resolve: missing on disk, case mismatch, or a symlink (file or subfolder)
- * whose realpath lands outside the models tree — resolveStoredPath realpaths both
- * the candidate and the root, so a symlinked models/ root itself keeps working, but
- * links pointing outward are dropped. Without this check sd-cli would start without
- * -m/--diffusion-model and die with a vague "the following arguments are required:
- * model_path/diffusion_model" usage error while the UI still shows the model.
+ * cannot resolve: missing on disk or a case mismatch (Linux is case-sensitive).
+ * Symlinks — to files, folders, or whole other disks — are followed and allowed.
+ * Without this check sd-cli would start without -m/--diffusion-model and die with
+ * a vague "the following arguments are required: model_path/diffusion_model" usage
+ * error while the UI still shows the model.
  */
 function assertPrimaryModelAdded(ctx: AppContext, added: boolean, requested?: string): void {
   if (added) return
@@ -107,9 +106,8 @@ function assertPrimaryModelAdded(ctx: AppContext, added: boolean, requested?: st
   const file = requested ? `"${requested}" ` : ''
   throw new Error(
     `MODEL_SYMLINK_OUTSIDE: Model file ${file}was not found under ${dir}. ` +
-      'The file may be missing, renamed (Linux is case-sensitive), or a symlink whose target lies ' +
-      'outside the models tree — symlinked files pointing elsewhere are shown in the UI but dropped at launch. ' +
-      'Move the file into the models folder or symlink it at the models root level, then refresh and re-select it.'
+      'The file may be missing or renamed (Linux is case-sensitive). ' +
+      'Refresh the models list and re-select the file, or re-add it if it was moved.'
   )
 }
 

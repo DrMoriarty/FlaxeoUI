@@ -66,7 +66,7 @@ describe('resolveStoredPath', () => {
     assert.equal(resolveStoredPath(tempFile, outputDir, [outputDir]), null)
   })
 
-  it('rejects symlinks that escape approved roots', (t) => {
+  it('rejects symlinks that escape approved roots in sandbox mode', (t) => {
     const link = path.join(outputDir, 'outside-link.txt')
     try {
       fs.symlinkSync(outsideFile, link, 'file')
@@ -78,5 +78,71 @@ describe('resolveStoredPath', () => {
       throw error
     }
     assert.equal(resolveStoredPath(link, outputDir, [outputDir]), null)
+  })
+
+  describe('model policy', () => {
+    const modelLink = path.join(modelDir, 'linked.gguf')
+    const folderLink = path.join(modelDir, 'linked-folder')
+    const rootLink = path.join(root, 'models-link')
+
+    const trySymlink = (
+      t: { skip: (message?: string) => void },
+      target: string,
+      link: string,
+      type: 'file' | 'dir'
+    ) => {
+      try {
+        fs.symlinkSync(target, link, type)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') {
+          t.skip('Creating symlinks requires additional Windows privileges')
+        } else {
+          throw error
+        }
+      }
+    }
+
+    it('resolves a symlink pointing outside the models tree', (t) => {
+      trySymlink(t, outsideFile, modelLink, 'file')
+      assert.equal(
+        resolveStoredPath('linked.gguf', modelDir, [modelDir], 'file', 'model'),
+        fs.realpathSync.native(outsideFile)
+      )
+    })
+
+    it('recurses through a symlinked folder pointing outside', (t) => {
+      const nested = path.join(outsideDir, 'nested-models')
+      fs.mkdirSync(nested, { recursive: true })
+      const nestedFile = path.join(nested, 'weights.gguf')
+      fs.writeFileSync(nestedFile, 'test')
+      trySymlink(t, outsideDir, folderLink, 'dir')
+      assert.equal(
+        resolveStoredPath(
+          'linked-folder/nested-models/weights.gguf',
+          modelDir,
+          [modelDir],
+          'file',
+          'model'
+        ),
+        fs.realpathSync.native(nestedFile)
+      )
+    })
+
+    it('follows a symlinked models root itself', (t) => {
+      trySymlink(t, modelDir, rootLink, 'dir')
+      const viaRoot = path.join(rootLink, 'model.gguf')
+      assert.equal(
+        resolveStoredPath(viaRoot, rootLink, [rootLink], 'file', 'model'),
+        fs.realpathSync.native(modelFile)
+      )
+    })
+
+    it('still rejects lexical traversal and missing files', () => {
+      assert.equal(
+        resolveStoredPath('../outside/private.txt', modelDir, [modelDir], 'file', 'model'),
+        null
+      )
+      assert.equal(resolveStoredPath('missing.gguf', modelDir, [modelDir], 'file', 'model'), null)
+    })
   })
 })

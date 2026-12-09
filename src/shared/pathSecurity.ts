@@ -6,11 +6,24 @@ function isPathInside(root: string, candidate: string): boolean {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
 }
 
+export type PathPolicy = 'sandbox' | 'model'
+
+/**
+ * 'sandbox' (default): realpath both the candidate and the roots; the candidate's
+ * realpath must land inside a root — any symlink pointing outward is rejected.
+ *
+ * 'model': for model-file arguments only. The relative path is checked
+ * lexically (no `..` escapes), then the candidate is stat'ed (following
+ * symlinks); if the target exists with the requested kind, its realpath is
+ * returned regardless of where the symlink points — symlinked models on
+ * another disk/folder are allowed.
+ */
 export function resolveStoredPath(
   value: unknown,
   outputDir: string,
   roots: string[],
-  kind: 'file' | 'directory' = 'file'
+  kind: 'file' | 'directory' = 'file',
+  policy: PathPolicy = 'sandbox'
 ): string | null {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0')) return null
 
@@ -27,6 +40,15 @@ export function resolveStoredPath(
     }
 
     const candidate = path.isAbsolute(raw) ? raw : path.resolve(outputDir, raw)
+
+    if (policy === 'model') {
+      const relative = path.relative(path.resolve(outputDir), candidate)
+      if (relative.startsWith('..') || path.isAbsolute(relative)) return null
+      const stat = fs.statSync(candidate) // follows symlinks; throws when missing
+      if (kind === 'file' ? !stat.isFile() : !stat.isDirectory()) return null
+      return fs.realpathSync.native(candidate)
+    }
+
     const realCandidate = fs.realpathSync.native(candidate)
     const allowed = roots.some((root) => {
       try {

@@ -29,4 +29,28 @@ describe('LoRA file discovery', () => {
   it('normalizes separators and extensions', () => {
     assert.equal(normalizeLoraName('characters\\hero.SAFETENSORS'), 'characters/hero')
   })
+
+  it('follows symlinks to files and folders and breaks cycles', (t) => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'flaxeo-loras-outside-'))
+    try {
+      fs.writeFileSync(path.join(outside, 'external.gguf'), '')
+      const folderLink = path.join(root, 'linked')
+      const fileLink = path.join(root, 'linked-flat.safetensors')
+      try {
+        fs.symlinkSync(outside, folderLink, 'dir')
+        fs.symlinkSync(path.join(outside, 'external.gguf'), fileLink, 'file')
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') {
+          t.skip('Creating symlinks requires additional Windows privileges')
+          return
+        }
+        throw error
+      }
+      const files = listLoraFiles(root).map((file) => file.replace(/\\/g, '/'))
+      assert.equal(files.includes('linked/external.gguf'), true)
+      assert.equal(files.includes('linked-flat.safetensors'), true)
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true })
+    }
+  })
 })
