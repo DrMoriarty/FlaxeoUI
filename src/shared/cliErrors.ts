@@ -91,6 +91,17 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
+  // Primary weights dropped by path resolution (missing, case mismatch, or a
+  // symlink whose target lies outside the models tree — see resolveStoredPath).
+  if (/MODEL_SYMLINK_OUTSIDE|symlink.*outside the models/i.test(text)) {
+    return {
+      title: 'Model file not reachable',
+      detail:
+        'The selected model file is missing or resolves outside the models folder — a symlink pointing to another disk is shown in the UI but dropped at launch.',
+      hint: 'Move the file into the models folder or symlink it at the models root level, then refresh and re-select it.'
+    }
+  }
+
   if (
     /No such file|ENOENT|not found|cannot find/i.test(text) &&
     /model|gguf|safetensors/i.test(text)

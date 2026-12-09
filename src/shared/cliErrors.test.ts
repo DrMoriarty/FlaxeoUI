@@ -15,6 +15,16 @@ describe('humanizeCliError', () => {
     assert.match(result.hint || '', /Low VRAM/i)
   })
 
+  it('maps a model symlink resolving outside the models tree', () => {
+    const result = humanizeCliError(
+      'MODEL_SYMLINK_OUTSIDE: Model file "wan/t2v.gguf" was not found under /home/u/models/diffusion. ' +
+        'The file may be missing, renamed (Linux is case-sensitive), or a symlink whose target lies outside the models tree.'
+    )
+    assert.equal(result.title, 'Model file not reachable')
+    assert.match(result.detail, /symlink/i)
+    assert.match(result.hint || '', /models root level/i)
+  })
+
   it('maps missing VAE', () => {
     const result = humanizeCliError('failed to load vae from models/vae/ae.sft')
     assert.equal(result.title, 'VAE missing or failed')
