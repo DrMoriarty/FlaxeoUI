@@ -9,9 +9,11 @@ import type { AppContext } from './types'
 import { findAvailablePort } from './utils'
 import {
   buildLanPairingUrl,
+  computeSessionRenewal,
   isLanAccessLevel,
   isLanTransport,
   isPrivateIpv4,
+  lanSessionLifetimeMs,
   type LanAccessLevel,
   type LanPairedDevice,
   type LanSharingStatus,
@@ -29,8 +31,6 @@ import {
 } from '../shared/lanAuth'
 
 const PAIRING_LIFETIME_MS = 10 * 60 * 1000
-const SECURE_SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000
-const QUICK_SESSION_LIFETIME_MS = 15 * 60 * 1000
 const MAX_PAIR_ATTEMPTS_PER_MINUTE = 5
 const SECURE_SESSION_COOKIE = '__Host-flaxeo'
 const QUICK_SESSION_COOKIE = 'flaxeo-local'
@@ -270,7 +270,21 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     )
   }
 
-  function sessionForRequest(request: Request): SessionRecord | null {
+  /**
+   * Issue (or re-issue) the session cookie for the current transport.
+   * Shared by the pairing handler and the sliding-expiration renewal in
+   * `sessionForRequest`.
+   */
+  function issueSessionCookie(response: Response, sessionToken: string, lifetimeMs: number): void {
+    const cookieName = transport === 'https' ? SECURE_SESSION_COOKIE : QUICK_SESSION_COOKIE
+    const secure = transport === 'https' ? '; Secure' : ''
+    response.setHeader(
+      'Set-Cookie',
+      `${cookieName}=${sessionToken}; Path=/; Max-Age=${Math.floor(lifetimeMs / 1000)}${secure}; HttpOnly; SameSite=Strict`
+    )
+  }
+
+  function sessionForRequest(request: Request, response?: Response): SessionRecord | null {
     clearExpiredSessions()
     for (const cookieName of [SECURE_SESSION_COOKIE, QUICK_SESSION_COOKIE]) {
       const token = cookieValue(request, cookieName)
@@ -278,6 +292,15 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       const session = sessions.get(tokenHash(token))
       if (!session) continue
       session.lastSeenAt = Date.now()
+      const renewal = computeSessionRenewal({
+        transport,
+        now: session.lastSeenAt,
+        expiresAt: session.expiresAt
+      })
+      if (renewal.renewed) {
+        session.expiresAt = renewal.expiresAt
+        if (response) issueSessionCookie(response, token, renewal.lifetimeMs)
+      }
       return session
     }
     return null
@@ -372,7 +395,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
         return
       }
 
-      const session = sessionForRequest(request)
+      const session = sessionForRequest(request, response)
       const decision = evaluateLanRequest({
         method: request.method,
         path: request.path,
@@ -396,7 +419,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
 
     app.get('/api/auth/status', (request, response) => {
       const loopback = isLoopbackAddress(request.socket.localAddress)
-      const session = loopback ? null : sessionForRequest(request)
+      const session = loopback ? null : sessionForRequest(request, response)
       response.json({
         paired: loopback || Boolean(session),
         transport,
@@ -428,8 +451,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       }
 
       const sessionToken = crypto.randomBytes(32).toString('base64url')
-      const lifetime =
-        transport === 'https' ? SECURE_SESSION_LIFETIME_MS : QUICK_SESSION_LIFETIME_MS
+      const lifetime = lanSessionLifetimeMs(transport)
       const hash = tokenHash(sessionToken)
       sessions.set(hash, {
         id: crypto.randomUUID(),
@@ -443,17 +465,12 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
         name: cleanMemberName(request.body?.name) || undefined
       })
       rotatePairingCode()
-      const cookieName = transport === 'https' ? SECURE_SESSION_COOKIE : QUICK_SESSION_COOKIE
-      const secure = transport === 'https' ? '; Secure' : ''
-      response.setHeader(
-        'Set-Cookie',
-        `${cookieName}=${sessionToken}; Path=/; Max-Age=${Math.floor(lifetime / 1000)}${secure}; HttpOnly; SameSite=Strict`
-      )
+      issueSessionCookie(response, sessionToken, lifetime)
       response.json({ paired: true, accessLevel })
     })
 
     app.post('/api/auth/profile', (request, response) => {
-      const session = sessionForRequest(request)
+      const session = sessionForRequest(request, response)
       if (!session) {
         response.status(401).json({ error: 'Pairing required' })
         return

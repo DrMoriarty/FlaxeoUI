@@ -64,6 +64,46 @@ export function isPrivateIpv4(address: string): boolean {
   )
 }
 
+/** Full lifetime of a paired-device session: 8 h on HTTPS, 15 min on plain HTTP. */
+export const LAN_SECURE_SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000
+export const LAN_QUICK_SESSION_LIFETIME_MS = 15 * 60 * 1000
+
+export function lanSessionLifetimeMs(transport: LanTransport): number {
+  return transport === 'https' ? LAN_SECURE_SESSION_LIFETIME_MS : LAN_QUICK_SESSION_LIFETIME_MS
+}
+
+export interface SessionRenewalInput {
+  transport: LanTransport
+  /** Current server time (ms epoch) */
+  now: number
+  /** Current session expiry (ms epoch) */
+  expiresAt: number
+}
+
+export interface SessionRenewal {
+  /** True when the session was extended to the full lifetime */
+  renewed: boolean
+  /** Full session lifetime for the transport (8 h / 15 min) */
+  lifetimeMs: number
+  /** New expiry — unchanged from the input when not renewed */
+  expiresAt: number
+}
+
+/**
+ * Sliding expiration for LAN sessions: a request arriving on a still-valid
+ * session with less than half of the full lifetime remaining extends the
+ * session to the full lifetime again. Idle sessions keep their original
+ * expiry — the short HTTP window doubles as an inactivity timeout.
+ */
+export function computeSessionRenewal(input: SessionRenewalInput): SessionRenewal {
+  const lifetimeMs = lanSessionLifetimeMs(input.transport)
+  const remaining = input.expiresAt - input.now
+  if (remaining <= 0 || remaining * 2 >= lifetimeMs) {
+    return { renewed: false, lifetimeMs, expiresAt: input.expiresAt }
+  }
+  return { renewed: true, lifetimeMs, expiresAt: input.now + lifetimeMs }
+}
+
 /**
  * Build a Vue hash-router-safe pairing URL.
  * Prefer `#/text2image?pair=…` so the app boots on a real route.
