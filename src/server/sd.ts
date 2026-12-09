@@ -49,6 +49,7 @@ export function addModelArgs(ctx: AppContext, args: string[], body: JsonObject):
   const vae = firstString(body.vae, body.vaeModel)
 
   // Primary weights: standard uses -m; flow/split uses --diffusion-model (+ optional dual streams)
+  const primaryStart = args.length
   if (loadMode === 'split') {
     pushModelArg(ctx, args, '--diffusion-model', 'diffusion', diffusionModel)
     pushModelArg(
@@ -68,6 +69,7 @@ export function addModelArgs(ctx: AppContext, args: string[], body: JsonObject):
   } else {
     pushModelArg(ctx, args, '-m', 'diffusion', diffusionModel)
   }
+  assertPrimaryModelAdded(ctx, args.length > primaryStart, diffusionModel)
 
   // Companion weights — always wire whatever the UI selected (both load modes)
   const companions: Array<[string, string, string | undefined]> = [
@@ -88,6 +90,23 @@ export function addModelArgs(ctx: AppContext, args: string[], body: JsonObject):
     ['--vae', 'vae', vae]
   ]
   companions.forEach(([flag, subdir, file]) => pushModelArg(ctx, args, flag, subdir, file))
+}
+
+/**
+ * sd-cli cannot run without primary weights. modelPath() silently drops files it
+ * cannot resolve (missing on disk, symlink pointing outside the models tree, case
+ * mismatch) — without this check sd-cli would be started without -m/--diffusion-model
+ * and die with a vague "the following arguments are required: model_path/diffusion_model"
+ * usage error while the UI still shows the model as selected.
+ */
+function assertPrimaryModelAdded(ctx: AppContext, added: boolean, requested?: string): void {
+  if (added) return
+  const dir = modelDirectory(ctx, 'diffusion')
+  const file = requested ? `"${requested}" ` : ''
+  throw new Error(
+    `Model file ${file}was not found under ${dir}. ` +
+      'The file may be missing, a symlink pointing outside the models folder, or differ in letter case — refresh models and re-select it.'
+  )
 }
 
 export function pushModelArg(
