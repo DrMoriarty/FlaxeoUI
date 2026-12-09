@@ -1,5 +1,6 @@
 import type { AppContext } from './types'
 import { listFiles, modelDirectory } from './utils'
+import { extensionsForCategory, filterByExtensions } from '../shared/modelFileExtensions'
 
 /** Avoid re-walking 16+ model trees on every poll; invalidate after downloads/convert. */
 const MODELS_CACHE_TTL_MS = 8000
@@ -12,30 +13,32 @@ export function invalidateModelsCache(): void {
 
 export function buildModelsPayload(ctx: AppContext): Record<string, string[]> {
   const modelDir = (subdir: string) => modelDirectory(ctx, subdir)
+  const files = (category: string, subdir: string) =>
+    filterByExtensions(listFiles(modelDir(subdir)), extensionsForCategory(category))
   return {
-    diffusion: listFiles(modelDir('diffusion')),
-    uncondDiffusion: listFiles(modelDir('uncond_diffusion')),
-    loras: listFiles(modelDir('loras')),
-    vae: listFiles(modelDir('vae')),
-    audioVae: listFiles(modelDir('audio_vae')),
-    llm: listFiles(modelDir('llm')),
-    llmVision: listFiles(modelDir('llm_vision')),
-    tokenizers: listFiles(modelDir('tokenizers')),
-    t5xxl: listFiles(modelDir('t5xxl')),
-    embeddingsConnectors: listFiles(modelDir('embeddings_connectors')),
-    clip: listFiles(modelDir('clip')),
-    clipG: listFiles(modelDir('clip')),
-    clipVision: listFiles(modelDir('clip_vision')),
-    controlnet: listFiles(modelDir('controlnet')),
-    photomaker: listFiles(modelDir('photomaker')),
-    ipAdapter: listFiles(modelDir('ip_adapter')),
-    pulid: listFiles(modelDir('pulid')),
-    upscale: listFiles(modelDir('upscale')),
-    hiresUpscalers: listFiles(modelDir('hires_upscalers')),
-    taesd: listFiles(modelDir('taesd')),
-    embeddings: listFiles(modelDir('embeddings')),
-    adetailer: listFiles(modelDir('adetailer')),
-    animatediff: listFiles(modelDir('animatediff'))
+    diffusion: files('diffusion', 'diffusion'),
+    uncondDiffusion: files('uncondDiffusion', 'uncond_diffusion'),
+    loras: files('loras', 'loras'),
+    vae: files('vae', 'vae'),
+    audioVae: files('audioVae', 'audio_vae'),
+    llm: files('llm', 'llm'),
+    llmVision: files('llmVision', 'llm_vision'),
+    tokenizers: files('tokenizers', 'tokenizers'),
+    t5xxl: files('t5xxl', 't5xxl'),
+    embeddingsConnectors: files('embeddingsConnectors', 'embeddings_connectors'),
+    clip: files('clip', 'clip'),
+    clipG: files('clipG', 'clip'),
+    clipVision: files('clipVision', 'clip_vision'),
+    controlnet: files('controlnet', 'controlnet'),
+    photomaker: files('photomaker', 'photomaker'),
+    ipAdapter: files('ipAdapter', 'ip_adapter'),
+    pulid: files('pulid', 'pulid'),
+    upscale: files('upscale', 'upscale'),
+    hiresUpscalers: files('hiresUpscalers', 'hires_upscalers'),
+    taesd: files('taesd', 'taesd'),
+    embeddings: files('embeddings', 'embeddings'),
+    adetailer: files('adetailer', 'adetailer'),
+    animatediff: files('animatediff', 'animatediff')
   }
 }
 
