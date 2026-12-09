@@ -27,7 +27,8 @@ import {
 import {
   applyRecommendations,
   familyRecommendations,
-  setupFamily
+  setupFamily,
+  setupStatus
 } from '../../../../shared/modelFamilies'
 import { HIRES_BUILTIN_UPSCALERS } from '../../../../shared/sdArgHelpers'
 
@@ -48,6 +49,7 @@ const query = ref('')
 const collapsed = ref<Set<string>>(new Set(['advanced', 'more']))
 
 const family = computed(() => setupFamily(props.setup))
+const status = computed(() => setupStatus(props.setup, installed.value))
 const recommendations = computed(() =>
   family.value ? familyRecommendations(props.setup, family.value) : []
 )
@@ -82,6 +84,8 @@ function specFor(option: CatalogOption): FieldSpec {
     choices = [{ value: '', label: 'Default' }, ...choices]
   }
   const slot = family.value?.slots.find((s) => s.key === option.key)
+  const missing = status.value.missing.find((m) => m.key === option.key)
+  const stale = status.value.stale.find((m) => m.key === option.key)
   return {
     key: option.key,
     label: slot ? `${slot.label}${slot.required ? '' : ' (optional)'}` : option.label,
@@ -97,6 +101,12 @@ function specFor(option: CatalogOption): FieldSpec {
     autoValue: option.autoValue,
     disabledReason:
       option.flag && !supports(option.flag) ? 'The installed sd.cpp does not have this option' : '',
+    warning: missing
+      ? 'Required — missing'
+      : stale
+        ? `File not found: ${modelLabel(stale.file)}`
+        : undefined,
+    warningHighlight: !!missing,
     recommended: recommendedValue(option.key)
   }
 }

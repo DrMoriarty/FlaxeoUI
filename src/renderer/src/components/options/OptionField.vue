@@ -26,6 +26,10 @@ export interface FieldSpec {
   autoValue?: string | number
   /** Disabled with a reason (e.g. the installed sd.cpp lacks the flag) */
   disabledReason?: string
+  /** Problem note for this field (required slot empty, chosen file gone from disk) */
+  warning?: string
+  /** Outline the control in the warning color (this field blocks generation) */
+  warningHighlight?: boolean
   /** Recommended value for the current model, shown when it differs */
   recommended?: unknown
 }
@@ -79,7 +83,10 @@ function setNumber(raw: string): void {
       }}</label>
     </div>
 
-    <div class="flex min-w-0 items-center gap-2">
+    <div
+      class="flex min-w-0 items-center gap-2 rounded-md"
+      :class="spec.warningHighlight && 'ring-1 ring-warning'"
+    >
       <Combobox
         v-if="spec.control === 'file'"
         :model-value="String(value || '')"
@@ -173,6 +180,14 @@ function setNumber(raw: string): void {
         @change="emit('update', ($event.target as HTMLInputElement).value)"
       />
     </div>
+
+    <p
+      v-if="spec.warning"
+      class="col-start-2 text-xs"
+      :class="spec.warningHighlight ? 'text-warning' : 'text-muted-foreground'"
+    >
+      {{ spec.warning }}
+    </p>
 
     <p
       v-if="spec.disabledReason || (spec.hint && spec.control !== 'text') || showRecommended"
