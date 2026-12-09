@@ -41,7 +41,7 @@ import { useConnection } from '@/composables/useConnection'
 import { useModels } from '@/composables/useModels'
 import { useToast } from '@/composables/useToast'
 import { useJobQueue } from '@/composables/useJobQueue'
-import { getOutputUrl } from '@/services/api'
+import { getOutputUrl, isRemoteBrowser } from '@/services/api'
 import { setupFamily } from '../../../shared/modelFamilies'
 import { pickSetup, type ModelSetup } from '../../../shared/modelSetup'
 import type { CreateMode, RowInput, SessionRow } from '../../../shared/sessions'
@@ -56,6 +56,9 @@ const queue = useJobQueue()
 const connection = useConnection()
 const { models } = useModels()
 const toast = useToast()
+
+// Remote browser session: engine management lives on the host machine, not here.
+const remoteBrowser = isRemoteBrowser()
 
 const MODES: CreateMode[] = ['image', 'edit', 'video']
 const queryMode = (): CreateMode =>
@@ -499,17 +502,40 @@ onUnmounted(() => {
             class="flex min-h-[50vh] flex-col items-start justify-center gap-3 py-16"
           >
             <template v-if="emptyReason === 'engine'">
-              <h2 class="text-xl font-semibold">Install the sd.cpp engine</h2>
-              <p class="max-w-md text-[14px] text-muted-foreground">
-                Flaxeo runs models with stable-diffusion.cpp. Install it once, then pick a model.
-              </p>
-              <button
-                type="button"
-                class="h-9 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
-                @click="goTo('Settings')"
-              >
-                Install engine
-              </button>
+              <template v-if="remoteBrowser">
+                <h2 class="text-xl font-semibold">The engine is managed on the host machine</h2>
+                <p class="max-w-md text-[14px] text-muted-foreground">
+                  This is a shared session, so the stable-diffusion.cpp engine is installed on the
+                  computer running Flaxeo — not in this browser. Ask the host to do one of the
+                  following:
+                </p>
+                <ul class="max-w-md list-disc space-y-1 pl-5 text-[14px] text-muted-foreground">
+                  <li>
+                    Put <code>sd-cli</code> and <code>sd-server</code> binaries into
+                    <code>&lt;FLAXEO_DATA_PATH&gt;/backend/custom/</code> on the host machine, or
+                  </li>
+                  <li>
+                    set the <code>FLAXEO_BACKEND_PATH</code> environment variable to a folder
+                    containing them, then restart Flaxeo.
+                  </li>
+                </ul>
+                <p class="max-w-md text-[14px] text-muted-foreground">
+                  Once the engine is in place, models are picked up in the Models category.
+                </p>
+              </template>
+              <template v-else>
+                <h2 class="text-xl font-semibold">Install the sd.cpp engine</h2>
+                <p class="max-w-md text-[14px] text-muted-foreground">
+                  Flaxeo runs models with stable-diffusion.cpp. Install it once, then pick a model.
+                </p>
+                <button
+                  type="button"
+                  class="h-9 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+                  @click="goTo('Settings')"
+                >
+                  Install engine
+                </button>
+              </template>
             </template>
             <template v-else-if="emptyReason === 'models'">
               <h2 class="text-xl font-semibold">Get a model to start</h2>
