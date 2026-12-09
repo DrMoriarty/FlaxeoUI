@@ -557,6 +557,9 @@ async function startServer(): Promise<number> {
       FLAXEO_STORAGE_PATHS: JSON.stringify(storagePaths),
       FLAXEO_CONTROL_TOKEN: serverControlToken,
       FLAXEO_DESKTOP_TOKEN: desktopApiToken,
+      // Paired LAN sessions survive server restarts: persisted next to
+      // flaxeo-state.json (hashes + metadata only).
+      FLAXEO_LAN_SESSIONS_FILE: join(app.getPath('userData'), 'lan-sessions.json'),
       ...lanEnvironment
     }
 

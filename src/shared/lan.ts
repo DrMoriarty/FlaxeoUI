@@ -105,6 +105,90 @@ export function computeSessionRenewal(input: SessionRenewalInput): SessionRenewa
 }
 
 /**
+ * A paired LAN session as stored in the server's in-memory `sessions` map:
+ * the paired-device metadata plus the SHA-256 base64url hash of the session
+ * token (the token itself is never kept server-side).
+ */
+export interface LanSessionRecord extends LanPairedDevice {
+  tokenHash: string
+}
+
+export interface LanSessionsFile {
+  version: 1
+  savedAt: number
+  sessions: LanSessionRecord[]
+}
+
+/** SHA-256 digested with `digest('base64url')` is always 43 characters of [A-Za-z0-9_-]. */
+const TOKEN_HASH_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function boundedString(value: unknown, maxLength: number): string | null {
+  return typeof value === 'string' && value.length > 0 && value.length <= maxLength ? value : null
+}
+
+/**
+ * Serialize the live sessions map for the on-disk sessions file. Only the
+ * one-way token-hash (the map key) and the paired-device metadata are
+ * written — session tokens never exist server-side, so the file cannot
+ * leak them.
+ */
+export function serializeLanSessions(
+  sessions: ReadonlyMap<string, LanSessionRecord>
+): LanSessionsFile {
+  return {
+    version: 1,
+    savedAt: Date.now(),
+    sessions: [...sessions.values()].map((session) => ({ ...session }))
+  }
+}
+
+/**
+ * Restore sessions from a parsed sessions file: validates every record and
+ * silently drops malformed entries and sessions that already expired. The
+ * returned map is keyed by token hash, ready to seed the live sessions map.
+ */
+export function restoreLanSessions(raw: unknown, now: number): Map<string, LanSessionRecord> {
+  const sessions = new Map<string, LanSessionRecord>()
+  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.sessions)) return sessions
+  for (const entry of raw.sessions) {
+    if (!isRecord(entry)) continue
+    const tokenHash = boundedString(entry.tokenHash, 64)
+    if (!tokenHash || !TOKEN_HASH_PATTERN.test(tokenHash)) continue
+    const id = boundedString(entry.id, 128)
+    const address = boundedString(entry.address, 64)
+    const userAgent = typeof entry.userAgent === 'string' ? entry.userAgent.slice(0, 240) : null
+    const createdAt = finiteNumber(entry.createdAt)
+    const lastSeenAt = finiteNumber(entry.lastSeenAt)
+    const expiresAt = finiteNumber(entry.expiresAt)
+    if (!id || !address || userAgent === null || !isLanAccessLevel(entry.accessLevel)) continue
+    if (createdAt === null || lastSeenAt === null || expiresAt === null) continue
+    if (expiresAt <= now) continue
+    sessions.set(tokenHash, {
+      id,
+      tokenHash,
+      address,
+      userAgent,
+      createdAt,
+      lastSeenAt,
+      expiresAt,
+      accessLevel: entry.accessLevel,
+      ...(typeof entry.name === 'string' && entry.name.length > 0
+        ? { name: entry.name.slice(0, 120) }
+        : {})
+    })
+  }
+  return sessions
+}
+
+/**
  * Build a Vue hash-router-safe pairing URL.
  * Prefer `#/text2image?pair=…` so the app boots on a real route.
  */

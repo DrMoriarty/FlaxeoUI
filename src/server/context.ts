@@ -107,6 +107,9 @@ export function createContext(): AppContext {
     outputDir: storage.outputDir,
     tempDir: storage.tempDir,
     configFile: path.join(dataPath, 'backend-config.json'),
+    // LAN session persistence: path handed over by the Electron main process
+    // (missing in standalone `node server.js` runs — sessions stay in-memory).
+    lanSessionsFile: process.env.FLAXEO_LAN_SESSIONS_FILE?.trim() || null,
     backendPathSource: envBackend ? 'env' : 'config',
     envBackendDir: envBackend
   }

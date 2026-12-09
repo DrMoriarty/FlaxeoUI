@@ -51,6 +51,11 @@ export interface Paths {
   outputDir: string
   tempDir: string
   configFile: string
+  /**
+   * Path of the persisted LAN session file (next to flaxeo-state.json),
+   * null when the parent process did not configure session persistence.
+   */
+  lanSessionsFile: string | null
   /** Where the active backend folder comes from: env override or the config. */
   backendPathSource: BackendPathSource
   /** Absolute backend dir from FLAXEO_BACKEND_PATH, null when the env var is unset/invalid. */

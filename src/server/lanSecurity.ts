@@ -3,6 +3,7 @@ import dns from 'dns'
 import fs from 'fs'
 import http from 'http'
 import https from 'https'
+import { dirname } from 'path'
 import { TLSSocket } from 'tls'
 import type { Express, NextFunction, Request, Response } from 'express'
 import type { AppContext } from './types'
@@ -14,8 +15,10 @@ import {
   isLanTransport,
   isPrivateIpv4,
   lanSessionLifetimeMs,
+  restoreLanSessions,
+  serializeLanSessions,
   type LanAccessLevel,
-  type LanPairedDevice,
+  type LanSessionRecord,
   type LanSharingStatus,
   type LanTransport
 } from '../shared/lan'
@@ -45,9 +48,7 @@ interface LanConfig {
   certPath?: string
 }
 
-interface SessionRecord extends LanPairedDevice {
-  tokenHash: string
-}
+const SESSIONS_PERSIST_DEBOUNCE_MS = 500
 
 function secureEqual(left: string, right: string): boolean {
   if (!left || !right) return false
@@ -105,8 +106,9 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
   let certificateFingerprint: string | null = null
   let pairingCode = ''
   let pairingExpiresAt = 0
-  const sessions = new Map<string, SessionRecord>()
+  const sessions = new Map<string, LanSessionRecord>()
   const pairingAttempts = new Map<string, number[]>()
+  const sessionsFile = ctx.paths.lanSessionsFile
   const controlToken = process.env.FLAXEO_CONTROL_TOKEN || ''
   const desktopToken = process.env.FLAXEO_DESKTOP_TOKEN || ''
 
@@ -115,11 +117,68 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     pairingExpiresAt = Date.now() + PAIRING_LIFETIME_MS
   }
 
+  // --- Session persistence -------------------------------------------------
+  // The sessions map survives server-process restarts: only SHA-256 token
+  // hashes and paired-device metadata are written to disk (session tokens
+  // never exist server-side), so a leaked file does not expose tokens.
+
+  let persistTimer: NodeJS.Timeout | null = null
+
+  function loadPersistedSessions(): void {
+    if (!sessionsFile) return
+    try {
+      const restored = restoreLanSessions(
+        JSON.parse(fs.readFileSync(sessionsFile, 'utf8')),
+        Date.now()
+      )
+      for (const [hash, session] of restored) sessions.set(hash, session)
+      if (restored.size) console.log(`[Server] Restored ${restored.size} LAN session(s) from disk`)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT')
+        console.error('[Server] Failed to restore LAN sessions:', error)
+    }
+  }
+
+  function persistSessionsNow(): void {
+    if (persistTimer) {
+      clearTimeout(persistTimer)
+      persistTimer = null
+    }
+    if (!sessionsFile) return
+    try {
+      fs.mkdirSync(dirname(sessionsFile), { recursive: true })
+      const temporaryPath = `${sessionsFile}.tmp`
+      fs.writeFileSync(temporaryPath, JSON.stringify(serializeLanSessions(sessions), null, 2), {
+        mode: 0o600
+      })
+      fs.renameSync(temporaryPath, sessionsFile)
+    } catch (error) {
+      console.error('[Server] Failed to persist LAN sessions:', error)
+    }
+  }
+
+  /** Debounced save: first change after a flush starts the timer, later changes ride along. */
+  function schedulePersistSessions(): void {
+    if (!sessionsFile || persistTimer) return
+    persistTimer = setTimeout(() => {
+      persistTimer = null
+      persistSessionsNow()
+    }, SESSIONS_PERSIST_DEBOUNCE_MS)
+    persistTimer.unref?.()
+  }
+
+  loadPersistedSessions()
+
   function clearExpiredSessions(): void {
     const now = Date.now()
+    let removed = false
     for (const [hash, session] of sessions) {
-      if (session.expiresAt <= now) sessions.delete(hash)
+      if (session.expiresAt <= now) {
+        sessions.delete(hash)
+        removed = true
+      }
     }
+    if (removed) schedulePersistSessions()
     for (const [remoteAddress, attempts] of pairingAttempts) {
       const active = attempts.filter((time) => now - time < 60_000)
       if (active.length) pairingAttempts.set(remoteAddress, active)
@@ -161,6 +220,9 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
   }
 
   async function stop(): Promise<void> {
+    // Full flush before clearing: paired devices must survive a restart of
+    // the server process (graceful shutdown or LAN being disabled).
+    persistSessionsNow()
     sessions.clear()
     pairingAttempts.clear()
     const current = lanServer
@@ -224,7 +286,9 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     accessLevel = nextAccessLevel
     certificateFingerprint = fingerprint
     rotatePairingCode()
-    sessions.clear()
+    // Sessions are kept across listener restarts within the process — they
+    // were restored from disk at startup and expire on their own; expired
+    // entries are pruned by `clearExpiredSessions`.
     pairingAttempts.clear()
     ctx.state.networkStatus.lan = {
       enabled: true,
@@ -284,7 +348,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     )
   }
 
-  function sessionForRequest(request: Request, response?: Response): SessionRecord | null {
+  function sessionForRequest(request: Request, response?: Response): LanSessionRecord | null {
     clearExpiredSessions()
     for (const cookieName of [SECURE_SESSION_COOKIE, QUICK_SESSION_COOKIE]) {
       const token = cookieValue(request, cookieName)
@@ -299,6 +363,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       })
       if (renewal.renewed) {
         session.expiresAt = renewal.expiresAt
+        schedulePersistSessions()
         if (response) issueSessionCookie(response, token, renewal.lifetimeMs)
       }
       return session
@@ -464,6 +529,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
         accessLevel,
         name: cleanMemberName(request.body?.name) || undefined
       })
+      schedulePersistSessions()
       rotatePairingCode()
       issueSessionCookie(response, sessionToken, lifetime)
       response.json({ paired: true, accessLevel })
@@ -476,12 +542,16 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
         return
       }
       session.name = cleanMemberName(request.body?.name) || undefined
+      schedulePersistSessions()
       response.json({ name: session.name })
     })
 
     app.post('/api/auth/logout', (request, response) => {
       const session = sessionForRequest(request)
-      if (session) sessions.delete(session.tokenHash)
+      if (session) {
+        sessions.delete(session.tokenHash)
+        schedulePersistSessions()
+      }
       response.setHeader('Set-Cookie', [
         `${SECURE_SESSION_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`,
         `${QUICK_SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict`
@@ -520,6 +590,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       } else {
         sessions.clear()
       }
+      schedulePersistSessions()
       rotatePairingCode()
       response.json(status())
     })
