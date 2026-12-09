@@ -1,4 +1,5 @@
 import crypto, { X509Certificate } from 'crypto'
+import dns from 'dns'
 import fs from 'fs'
 import http from 'http'
 import https from 'https'
@@ -64,6 +65,21 @@ function cookieValue(request: Request, name: string): string | null {
 
 function tokenHash(token: string): string {
   return crypto.createHash('sha256').update(token).digest('base64url')
+}
+
+/**
+ * Resolve a LAN hostname (e.g. an mDNS `.local` name) to a private IPv4 address
+ * usable as the bind address for the LAN listener. Uses the OS resolver
+ * (getaddrinfo), so `.local` names resolve via avahi/mDNS on Linux.
+ */
+async function resolveLanHostnameAddress(hostname: string): Promise<string> {
+  try {
+    const { address } = await dns.promises.lookup(hostname, { family: 4 })
+    if (isPrivateIpv4(address)) return address
+  } catch {
+    // Fall through to the explicit error below.
+  }
+  throw new Error(`Cannot resolve LAN hostname '${hostname}' to a private IPv4 address`)
 }
 
 function securityHeaders(response: Response): void {
@@ -160,8 +176,12 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       return
     }
     if (!ctx.state.lanWebReady) throw new Error('LAN renderer is unavailable or failed validation')
-    if (!config.address || !isPrivateIpv4(config.address))
-      throw new Error('Invalid private LAN address')
+    let bindAddress = config.address
+    if (!bindAddress && config.hostname)
+      bindAddress = await resolveLanHostnameAddress(config.hostname)
+    if (!bindAddress) throw new Error('LAN address is not configured')
+    if (!isPrivateIpv4(bindAddress))
+      throw new Error(`LAN address ${bindAddress} is not a private IPv4`)
 
     const nextTransport = isLanTransport(config.transport) ? config.transport : 'https'
     const requestedAccessLevel = isLanAccessLevel(config.accessLevel)
@@ -180,17 +200,17 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       server = http.createServer(app)
     }
 
-    const selectedPort = await findAvailablePort(ctx.port + 1, config.address)
+    const selectedPort = await findAvailablePort(ctx.port + 1, bindAddress)
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
-      server.listen(selectedPort, config.address, () => {
+      server.listen(selectedPort, bindAddress, () => {
         server.off('error', reject)
         resolve()
       })
     })
     const previous = lanServer
     lanServer = server
-    address = config.address
+    address = bindAddress
     hostname = isValidLanHostname(config.hostname) ? config.hostname.toLowerCase() : null
     port = selectedPort
     transport = nextTransport
