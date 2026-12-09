@@ -15,6 +15,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  AlertTriangle,
   Brush,
   Contrast,
   Eraser,
@@ -42,8 +43,13 @@ import { useModels } from '@/composables/useModels'
 import { useToast } from '@/composables/useToast'
 import { useJobQueue } from '@/composables/useJobQueue'
 import { getOutputUrl, isRemoteBrowser } from '@/services/api'
-import { setupFamily } from '../../../shared/modelFamilies'
-import { pickSetup, type ModelSetup } from '../../../shared/modelSetup'
+import { setupFamily, setupStatus } from '../../../shared/modelFamilies'
+import {
+  baseName,
+  pickSetup,
+  type InstalledModels,
+  type ModelSetup
+} from '../../../shared/modelSetup'
 import type { CreateMode, RowInput, SessionRow } from '../../../shared/sessions'
 
 const route = useRoute()
@@ -119,6 +125,16 @@ watch(mode, (value) => {
 const surface = computed<WorkspaceSurface>(() => mode.value)
 const setup = computed<ModelSetup>(() => pickSetup(configStore.setupFor(surface.value)))
 const family = computed(() => setupFamily(setup.value))
+const status = computed(() => setupStatus(setup.value, models.value as unknown as InstalledModels))
+/** One plain-words line for the Options panel: what is missing or no longer on disk. */
+const setupWarning = computed(() => {
+  const parts: string[] = []
+  if (status.value.missing.length)
+    parts.push(`Missing: ${status.value.missing.map((m) => m.label).join(', ')}`)
+  if (status.value.stale.length)
+    parts.push(`File not found: ${status.value.stale.map((s) => baseName(s.file)).join(', ')}`)
+  return parts.join(' · ')
+})
 const rows = computed(() => sessions.active?.rows || [])
 const busy = computed(() => !!queue.current.value || queue.pendingCount.value > 0)
 const progressLabel = computed(() => {
@@ -613,6 +629,14 @@ onUnmounted(() => {
             @update="updateSetup"
           />
         </div>
+        <p
+          v-if="setupWarning"
+          class="flex items-start gap-1.5 pb-2 text-xs text-warning"
+          role="alert"
+        >
+          <AlertTriangle class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          <span class="min-w-0 break-words">{{ setupWarning }}</span>
+        </p>
         <ModelOptions :setup="setup" :mode="mode" @update="updateSetup" />
       </div>
     </aside>
