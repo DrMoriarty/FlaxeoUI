@@ -8,6 +8,7 @@ import type { Express, NextFunction, Request, Response } from 'express'
 import type { AppContext } from './types'
 import { findAvailablePort } from './utils'
 import {
+  buildLanPairingUrl,
   isLanAccessLevel,
   isLanTransport,
   isPrivateIpv4,
@@ -225,6 +226,12 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     }
     console.log(
       `[Server] ${transport === 'https' ? 'Secure' : 'Quick'} LAN UI: ${transport}://${address}:${port}`
+    )
+    console.log(
+      `[Server] LAN pairing link: ${buildLanPairingUrl(
+        `${transport}://${address}:${port}`,
+        pairingCode
+      )} (one-time code, valid for ${PAIRING_LIFETIME_MS / 60_000} minutes)`
     )
     if (previous) {
       previous.close()
