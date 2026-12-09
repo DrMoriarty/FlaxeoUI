@@ -45,6 +45,8 @@ Change it in **Settings → Storage → Models root** (and optional per-folder o
 
 After adding files manually, open the Model panel and **refresh** so Flaxeo sees them.
 
+Reusing an existing engine and model collection (env vars, standalone server, AppImage): [Using an already-installed engine and models](./existing-engine-and-models.md).
+
 ## How to pick models in the UI
 
 | Load mode    | When                                                                |

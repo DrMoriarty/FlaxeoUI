@@ -73,6 +73,17 @@ For HTTPS, transfer only the exported public `.crt` file. Never transfer the pri
 node ./server.js
 ```
 
+### Using an already-installed engine and models
+
+Point Flaxeo at an existing stable-diffusion.cpp build instead of letting the app download one:
+
+- Copy or symlink **both** `sd-cli` and `sd-server` into `<FLAXEO_DATA_PATH>/backend/custom/` (the default backend location), **or**
+- set `FLAXEO_BACKEND_PATH=/absolute/path` to a folder that already contains them (absolute paths only; read at startup, so restart after changing it).
+
+Models are read from `<FLAXEO_DATA_PATH>/models/<category>/` (`diffusion`, `vae`, `clip`, `loras`, …), or redirect the root with `FLAXEO_STORAGE_PATHS='{"modelsRootDir": "/absolute/path"}'` (JSON, absolute paths only). `FLAXEO_DATA_PATH` selects the data root (fallback: resources dir, then cwd; on the Linux AppImage set it to a stable writable path outside the mount).
+
+Verify after start: `GET /api/remote/status` reports `activeBackendValid: true` and `GET /api/models` lists your files. Backend and storage settings cannot be changed from a LAN browser session — they are desktop-only. Details: [Using an already-installed engine and models](docs/user-guide/existing-engine-and-models.md).
+
 ### Build
 
 ```bash

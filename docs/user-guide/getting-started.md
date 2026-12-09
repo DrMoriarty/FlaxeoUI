@@ -15,6 +15,7 @@ If you skip the wizard, a quiet **Getting started** strip stays until your first
 - Default: app data → `models/` (subfolders like `diffusion/`, `vae/`, `loras/`).
 - Change root or open folders: **Settings → Storage**.
 - Full folder map: [Models & hardware](./models-hardware.md).
+- Already have an `sd.cpp` build and models on disk? See [Using an already-installed engine and models](./existing-engine-and-models.md).
 
 ## Checklist
 
