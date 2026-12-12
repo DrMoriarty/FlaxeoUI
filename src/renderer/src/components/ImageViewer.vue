@@ -43,7 +43,11 @@ const metadata = ref<ImageGenerationParams | null>(null)
 const isLoading = ref(false)
 const isCopied = ref(false)
 const hasParams = computed(() => hasUsableImageParams(metadata.value || {}))
+/** CSS scale relative to the fit-to-screen size (1 = image fits the viewport). */
 const zoom = ref(1)
+/** Device-pixel scale at fit: displayed CSS width × devicePixelRatio / naturalWidth. */
+const fitScale = ref(1)
+const viewportSize = ref({ w: 0, h: 0 })
 const pan = ref({ x: 0, y: 0 })
 const isDragging = ref(false)
 const hasDragged = ref(false)
@@ -51,6 +55,85 @@ const dragStart = ref({ x: 0, y: 0, panX: 0, panY: 0 })
 /** 1 = normal, 2 = 2×2 tile, 3 = 3×3 tile */
 const tileRepeat = ref<1 | 2 | 3>(1)
 const grayscale = ref(false)
+
+const imageRef = ref<HTMLImageElement | null>(null)
+const viewportRef = ref<HTMLElement | null>(null)
+let resizeObserver: ResizeObserver | null = null
+
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 4
+/** Wheel / +− step in 1:1 percent units, on an integer-percent grid with a 100% detent. */
+const ZOOM_STEP_PERCENT = 10
+
+/**
+ * Zoom percent relative to 1:1 pixel mapping (displayed device pixels === natural pixels).
+ * 100% = pixel-perfect; >100% means the image is stretched (expected softness),
+ * <=100% with softness points at the generation/upscale itself.
+ */
+const displayPercent = computed(() => Math.round(zoom.value * fitScale.value * 100))
+const fitPercent = computed(() => Math.round(fitScale.value * 100))
+
+/**
+ * Panning is needed only when the rendered image is larger than the visible
+ * viewport — not merely when zoom > 1 (a small image can stay under the
+ * viewport even when zoomed in).
+ */
+const canPan = computed(() => {
+  const img = imageRef.value
+  if (!img || tileRepeat.value > 1) return false
+  return (
+    img.offsetWidth * zoom.value > viewportSize.value.w ||
+    img.offsetHeight * zoom.value > viewportSize.value.h
+  )
+})
+
+function measureFitScale(): void {
+  const img = imageRef.value
+  if (!img || !img.naturalWidth) return
+  fitScale.value = (img.offsetWidth * window.devicePixelRatio) / img.naturalWidth
+}
+
+function measureViewport(): void {
+  const vp = viewportRef.value
+  if (!vp) return
+  viewportSize.value = { w: vp.clientWidth, h: vp.clientHeight }
+  measureFitScale()
+}
+
+function handleImageLoad(): void {
+  measureFitScale()
+}
+
+function handleWindowResize(): void {
+  measureViewport()
+}
+
+function resetPan(): void {
+  pan.value = { x: 0, y: 0 }
+}
+
+function setZoom(value: number): void {
+  if (tileRepeat.value > 1) return
+  zoom.value = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value))
+  if (!canPan.value) resetPan()
+}
+
+/**
+ * Wheel / keyboard zoom. Steps in displayed-percent space (integer percent grid)
+ * instead of fixed fit-relative units, so pixel-exact 1:1 (100%) is always
+ * reachable regardless of fitScale: a step that would cross 100% lands on it.
+ */
+function stepZoom(direction: 1 | -1): void {
+  if (tileRepeat.value > 1 || !fitScale.value) return
+  const percentPerZoomUnit = fitScale.value * 100
+  const minPercent = MIN_ZOOM * percentPerZoomUnit
+  const maxPercent = MAX_ZOOM * percentPerZoomUnit
+  const currentPercent = Math.round(zoom.value * percentPerZoomUnit)
+  let nextPercent = currentPercent + direction * ZOOM_STEP_PERCENT
+  if ((currentPercent - 100) * (nextPercent - 100) < 0) nextPercent = 100
+  nextPercent = Math.min(maxPercent, Math.max(minPercent, nextPercent))
+  setZoom(nextPercent / percentPerZoomUnit)
+}
 
 const imageFilterStyle = computed(() => ({
   filter: grayscale.value ? 'grayscale(1)' : undefined
@@ -151,25 +234,16 @@ function handleReuseAll(): void {
   emit('reuse-all', metadata.value)
 }
 
-function resetPan(): void {
-  pan.value = { x: 0, y: 0 }
-}
-
-function setZoom(value: number): void {
-  const nextZoom = Math.min(4, Math.max(1, Number(value.toFixed(2))))
-  zoom.value = nextZoom
-  if (nextZoom === 1) resetPan()
-}
-
 function toggleZoom(): void {
   setZoom(zoom.value > 1 ? 1 : 2)
 }
 
 function handleWheel(e: WheelEvent): void {
   e.preventDefault()
-  setZoom(zoom.value + (e.deltaY > 0 ? -0.25 : 0.25))
+  stepZoom(e.deltaY > 0 ? -1 : 1)
 }
 
+/** Reset = fit the image to the screen (not 1:1). */
 function resetZoom(): void {
   zoom.value = 1
   resetPan()
@@ -177,7 +251,7 @@ function resetZoom(): void {
 
 function handleImagePointerDown(e: PointerEvent): void {
   hasDragged.value = false
-  if (zoom.value <= 1) return
+  if (!canPan.value) return
 
   isDragging.value = true
   dragStart.value = {
@@ -217,8 +291,8 @@ function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
   if (e.key === 'ArrowLeft') emit('prev')
   if (e.key === 'ArrowRight') emit('next')
-  if (e.key === '+' || e.key === '=') setZoom(zoom.value + 0.25)
-  if (e.key === '-') setZoom(zoom.value - 0.25)
+  if (e.key === '+' || e.key === '=') stepZoom(1)
+  if (e.key === '-') stepZoom(-1)
   if (e.key === '0') resetZoom()
 }
 
@@ -235,11 +309,20 @@ watch(
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('resize', handleWindowResize)
   document.body.style.overflow = 'hidden'
+  if (viewportRef.value) {
+    resizeObserver = new ResizeObserver(measureViewport)
+    resizeObserver.observe(viewportRef.value)
+  }
+  measureViewport()
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('resize', handleWindowResize)
+  resizeObserver?.disconnect()
+  resizeObserver = null
   document.body.style.overflow = ''
 })
 </script>
@@ -294,11 +377,11 @@ onUnmounted(() => {
             type="button"
             @click="resetZoom"
             class="aui-icon-button inline-flex h-8 items-center justify-center rounded-md px-2 text-xs font-medium tabular-nums text-zinc-400 transition-colors duration-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
-            title="Reset zoom"
-            aria-label="Reset zoom"
+            :title="`Fit to screen (fit is ${fitPercent}% of 1:1)`"
+            :aria-label="`Fit to screen (fit is ${fitPercent}% of 1:1)`"
             :disabled="tileRepeat > 1"
           >
-            {{ Math.round(zoom * 100) }}%
+            {{ displayPercent }}%
           </button>
           <button
             type="button"
@@ -362,6 +445,7 @@ onUnmounted(() => {
       </button>
 
       <div
+        ref="viewportRef"
         class="flex h-full w-full items-center justify-center overflow-hidden p-12 transition-[padding] duration-200 md:p-16"
         :class="showInfo && 'md:pr-[25rem]'"
         @click.stop
@@ -384,15 +468,19 @@ onUnmounted(() => {
         />
         <img
           v-else
+          ref="imageRef"
           :src="src"
           :alt="alt || filename"
           class="fade-in zoom-in-95 animate-in fill-mode-both max-h-full max-w-full touch-none select-none object-contain duration-200"
-          :class="zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'"
+          :class="
+            canPan ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
+          "
           :style="{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
             ...imageFilterStyle
           }"
           draggable="false"
+          @load="handleImageLoad"
           @pointerdown="handleImagePointerDown"
           @pointermove="handleImagePointerMove"
           @pointerup="handleImagePointerUp"
