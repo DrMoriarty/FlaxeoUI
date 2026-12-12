@@ -288,9 +288,11 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
         // Standalone (`node server.js`) runs without the Electron main process,
         // which normally provisions the certificate: generate it on the fly
         // under the data root. Explicit env paths keep the existing behaviour.
+        // A valid configured hostname is included as a DNS SAN.
         const certificate = await ensureLanCertificate(
           bindAddress,
-          path.join(ctx.paths.root, 'lan-security')
+          path.join(ctx.paths.root, 'lan-security'),
+          isValidLanHostname(config.hostname) ? config.hostname.toLowerCase() : undefined
         )
         keyPath = certificate.keyPath
         certPath = certificate.certPath

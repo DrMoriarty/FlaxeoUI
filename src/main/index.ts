@@ -38,6 +38,7 @@ import {
 } from '../shared/lan'
 import type { ServerStatusEvent } from '../shared/connection'
 import { ensureLanCertificate } from '../server/lanCertificate'
+import { isValidLanHostname } from '../shared/lanAuth'
 
 // Fix Linux SUID sandbox helper issue (chrome-sandbox permissions)
 // This is a no-op on Windows/macOS, so it stays cross-platform safe
@@ -191,10 +192,16 @@ function getLanInterfaces(): LanInterface[] {
 /**
  * LAN certificate storage lives in Electron's userData directory; the actual
  * generation/validation logic is shared with the standalone server
- * (`src/server/lanCertificate.ts`).
+ * (`src/server/lanCertificate.ts`). The optional DNS SAN hostname comes from
+ * the same `FLAXEO_LAN_HOSTNAME` environment variable the server reads.
  */
 async function ensureDesktopLanCertificate(address: string) {
-  return ensureLanCertificate(address, join(app.getPath('userData'), 'lan-security'))
+  const hostname = process.env.FLAXEO_LAN_HOSTNAME?.trim() || undefined
+  return ensureLanCertificate(
+    address,
+    join(app.getPath('userData'), 'lan-security'),
+    isValidLanHostname(hostname) ? hostname.toLowerCase() : undefined
+  )
 }
 
 function requestServerControl<T>(pathName: string, body?: Record<string, unknown>): Promise<T> {

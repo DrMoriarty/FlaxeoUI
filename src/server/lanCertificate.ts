@@ -2,6 +2,7 @@ import { createPrivateKey, X509Certificate } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { generate } from 'selfsigned'
+import { isValidLanHostname } from '../shared/lanAuth'
 
 export interface LanCertificate {
   keyPath: string
@@ -10,10 +11,22 @@ export interface LanCertificate {
   fingerprint: string
 }
 
+/** DNS entries of the certificate's subjectAltName, lower-cased. */
+function certificateDnsNames(certificate: X509Certificate): string[] {
+  return String(certificate.subjectAltName || '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.startsWith('dns:'))
+    .map((entry) => entry.slice(4).trim())
+}
+
 /**
  * Ensure a local CA and a leaf certificate bound to `address` (an IPv4 LAN
  * address) exist under `securityDir`, regenerating them when missing, expired
  * (24h margin), mismatched with the address, or no longer matching each other.
+ * When a valid `hostname` is given, the leaf certificate also carries the
+ * hostname as a DNS SAN (so https://<hostname> validates) and any hostname
+ * change triggers regeneration.
  *
  * Shared by the Electron main process (`<userData>/lan-security`) and the
  * standalone Express server (`<FLAXEO_DATA_PATH>/lan-security`). File modes:
@@ -21,8 +34,10 @@ export interface LanCertificate {
  */
 export async function ensureLanCertificate(
   address: string,
-  securityDir: string
+  securityDir: string,
+  hostname?: string
 ): Promise<LanCertificate> {
+  const dnsHostname = isValidLanHostname(hostname) ? hostname.toLowerCase() : undefined
   const suffix = address.replace(/[^a-zA-Z0-9.-]/g, '_')
   const caKeyPath = path.join(securityDir, 'flaxeo-local-ca.key.pem')
   const caCertPath = path.join(securityDir, 'flaxeo-local-ca.cert.pem')
@@ -63,9 +78,15 @@ export async function ensureLanCertificate(
     try {
       const certificate = new X509Certificate(fs.readFileSync(certPath))
       const authority = new X509Certificate(fs.readFileSync(caCertPath))
+      const dnsNames = certificateDnsNames(certificate)
       regenerate =
         Date.parse(certificate.validTo) <= Date.now() + 24 * 60 * 60 * 1000 ||
         certificate.checkIP(address) !== address ||
+        // Exactly one DNS SAN matching the requested hostname, or none at all
+        // when no hostname is configured.
+        (dnsHostname
+          ? dnsNames.length !== 1 || dnsNames[0] !== dnsHostname
+          : dnsNames.length !== 0) ||
         !certificate.verify(authority.publicKey) ||
         !certificate.checkPrivateKey(createPrivateKey(fs.readFileSync(keyPath)))
     } catch {
@@ -87,7 +108,13 @@ export async function ensureLanCertificate(
         { name: 'basicConstraints', cA: false },
         { name: 'keyUsage', digitalSignature: true, keyAgreement: true },
         { name: 'extKeyUsage', serverAuth: true },
-        { name: 'subjectAltName', altNames: [{ type: 7, ip: address }] }
+        {
+          name: 'subjectAltName',
+          altNames: [
+            { type: 7, ip: address },
+            ...(dnsHostname ? [{ type: 2 as const, value: dnsHostname }] : [])
+          ]
+        }
       ]
     })
     fs.writeFileSync(keyPath, generated.private, { mode: 0o600 })
