@@ -8,6 +8,7 @@ import { backendHasBinaries } from '../sd'
 import { loadedModelStatus, stopLoadedModel } from '../loadedModel'
 import { downloadFile, listFiles } from '../utils'
 import { getModelsPayload, invalidateModelsCache } from '../modelsCache'
+import { extensionsForDirectoryKey, filterByExtensions } from '../../shared/modelFileExtensions'
 import { isDesktopOrAdmin } from '../members'
 
 const MODEL_DOWNLOAD_DIRS = new Set<string>(MODEL_DIRECTORY_KEYS)
@@ -96,7 +97,10 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
     }> = []
     for (const category of MODEL_DIRECTORY_KEYS) {
       const dir = modelDirectory(ctx, category)
-      for (const name of listFiles(dir)) {
+      // Same allow-lists the Options dropdowns use, so clutter like README.md,
+      // LICENSE, *.png and extensionless files never reaches the UI.
+      const keep = filterByExtensions(listFiles(dir), extensionsForDirectoryKey(category))
+      for (const name of keep) {
         try {
           const full = path.join(dir, name)
           const stat = fs.statSync(full)

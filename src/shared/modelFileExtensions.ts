@@ -34,6 +34,17 @@ export function extensionsForCategory(category: string): readonly string[] {
 }
 
 /**
+ * Extension allow-list for a model directory key (`MODEL_DIRECTORY_KEYS`,
+ * snake_case, e.g. `uncond_diffusion`) — the same allow-lists the Options
+ * dropdowns use, so the Models page file list matches what the backend can load.
+ */
+export function extensionsForDirectoryKey(directoryKey: string): readonly string[] {
+  return extensionsForCategory(
+    directoryKey.replace(/_([a-z])/g, (_, char: string) => char.toUpperCase())
+  )
+}
+
+/**
  * Keep only files whose extension is in the allow-list (case-insensitive).
  * Files without an extension are dropped.
  */
