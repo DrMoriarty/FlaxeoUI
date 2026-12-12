@@ -134,18 +134,18 @@ function onDragStart(event: DragEvent, file: string): void {
       Stopped.
     </p>
 
-    <div v-if="row.outputs.length || placeholders" class="mt-3 flex gap-2 overflow-x-auto pb-1">
+    <div v-if="row.outputs.length || placeholders" class="mt-3 -mx-12 flex gap-2 overflow-x-auto px-12 pb-1">
       <div
         v-for="(file, index) in row.outputs"
         :key="file"
-        class="group/tile relative h-56 shrink-0 overflow-hidden rounded-lg bg-muted sm:h-64"
+        class="group/tile relative h-56 shrink-0 rounded-lg bg-muted sm:h-64"
         draggable="true"
         @dragstart="onDragStart($event, file)"
       >
         <video
           v-if="isVideoFile(file)"
           :src="getOutputUrl(file)"
-          class="h-full w-auto"
+          class="h-full w-auto rounded-lg"
           controls
           loop
           muted
@@ -162,7 +162,7 @@ function onDragStart(event: DragEvent, file: string): void {
             :src="getOutputUrl(file)"
             :alt="row.prompt"
             loading="lazy"
-            class="h-full w-auto max-w-none object-contain"
+            class="h-full w-auto max-w-none rounded-lg object-contain"
           />
         </button>
         <div

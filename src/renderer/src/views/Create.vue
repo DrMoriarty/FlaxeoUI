@@ -494,7 +494,7 @@ onUnmounted(() => {
       </div>
 
       <div v-else ref="feed" class="min-h-0 flex-1 overflow-y-auto">
-        <div class="mx-auto max-w-5xl px-4 sm:px-6">
+        <div class="mx-auto max-w-5xl px-12">
           <FeedRow
             v-for="row in rows"
             :key="row.id"
