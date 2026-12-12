@@ -31,6 +31,18 @@ describe('model file extension filtering', () => {
     ])
   })
 
+  it('keeps gguf esrgan upscalers for upscale and hiresUpscalers', () => {
+    const files = ['2x-ESRGAN.gguf', 'README.md', 'notes.txt', 'upscale.safetensors']
+    assert.deepEqual(filterByExtensions(files, extensionsForCategory('upscale')), [
+      '2x-ESRGAN.gguf',
+      'upscale.safetensors'
+    ])
+    assert.deepEqual(filterByExtensions(files, extensionsForCategory('hiresUpscalers')), [
+      '2x-ESRGAN.gguf',
+      'upscale.safetensors'
+    ])
+  })
+
   it('keeps safetensors/gguf and hides extensionless files for clip', () => {
     const files = ['clip.safetensors', 'clip.gguf', 'LICENSE', 'notes']
     assert.deepEqual(filterByExtensions(files, extensionsForCategory('clip')), [
