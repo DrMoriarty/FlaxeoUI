@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Search, X } from '@/lib/icons'
 import { filterCommandItems, groupCommandItems, type CommandItem } from '@/lib/commandPalette'
+import { useRemoteSession } from '@/composables/useRemoteSession'
 
 const props = defineProps<{
   open: boolean
@@ -16,7 +17,34 @@ const query = ref('')
 const activeIndex = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
 
-const filtered = computed(() => filterCommandItems(query.value))
+const { isRemote, canAdmin } = useRemoteSession()
+
+/** Paired browsers never see desktop-only destinations; lower access levels
+ * additionally never see the admin-only configuration entries. The desktop
+ * shell always gets the full catalog, exactly as before. */
+const REMOTE_HIDDEN_NON_ADMIN = new Set([
+  'nav-models',
+  'nav-quantize',
+  'settings-engine',
+  'settings-sharing',
+  'settings-storage',
+  'action-models-folder',
+  'action-gallery-folder'
+])
+const REMOTE_HIDDEN_ADMIN = new Set([
+  'nav-quantize',
+  'settings-sharing',
+  'settings-storage',
+  'action-models-folder',
+  'action-gallery-folder'
+])
+
+const filtered = computed(() => {
+  const items = filterCommandItems(query.value)
+  if (!isRemote) return items // desktop: no filtering, unchanged
+  const hidden = canAdmin.value ? REMOTE_HIDDEN_ADMIN : REMOTE_HIDDEN_NON_ADMIN
+  return items.filter((item) => !hidden.has(item.id))
+})
 const groups = computed(() => groupCommandItems(filtered.value))
 const flat = computed(() => filtered.value)
 

@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
-import { apiGet, apiPost, isRemoteBrowser } from '@/services/api'
+import { apiGet, apiPost } from '@/services/api'
+import { useRemoteSession } from '@/composables/useRemoteSession'
 
 export interface DownloadTask {
   id: string
@@ -26,8 +27,12 @@ const activeDownloads = computed(() =>
 
 const activeCount = computed(() => activeDownloads.value.length)
 
+// Downloads are an admin-level capability over LAN (see lanPolicy.ts): paired
+// browsers below admin keep the offline behavior they had before.
+const { canAdmin } = useRemoteSession()
+
 async function fetchDownloads(): Promise<void> {
-  if (isRemoteBrowser()) return
+  if (!canAdmin.value) return
   if (isFetching.value) return
   isFetching.value = true
   try {
@@ -41,7 +46,7 @@ async function fetchDownloads(): Promise<void> {
 }
 
 function ensurePolling(): void {
-  if (pollInterval || isRemoteBrowser()) return
+  if (pollInterval || !canAdmin.value) return
   pollInterval = setInterval(() => {
     void fetchDownloads()
   }, 1000)
@@ -59,7 +64,7 @@ function stopPollingIfIdle(): void {
  * Call the returned disposer on unmount.
  */
 function subscribeDownloads(): () => void {
-  if (isRemoteBrowser()) return () => undefined
+  if (!canAdmin.value) return () => undefined
   pollSubscribers += 1
   void fetchDownloads()
   ensurePolling()

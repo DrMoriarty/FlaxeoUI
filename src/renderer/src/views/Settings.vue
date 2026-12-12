@@ -28,7 +28,7 @@ import { setRemoteAccessLevel, useRemoteSession } from '@/composables/useRemoteS
 import { useOutputPreferences, type ArchiveImageFormat } from '@/composables/useOutputPreferences'
 import { useConnection } from '@/composables/useConnection'
 
-const { isRemote, accessLevel } = useRemoteSession()
+const { isRemote, accessLevel, canAdmin } = useRemoteSession()
 const connection = useConnection()
 const { defaultSaveFormat, autoDownloadGenerated, setDefaultSaveFormat, setAutoDownloadGenerated } =
   useOutputPreferences()
@@ -36,10 +36,12 @@ const { defaultSaveFormat, autoDownloadGenerated, setDefaultSaveFormat, setAutoD
 const route = useRoute()
 const router = useRouter()
 const desktopSettingsAvailable = Boolean(window.electronAPI)
-const settingsCategories = computed(() => availableSettingsCategories())
+const settingsCategories = computed(() =>
+  availableSettingsCategories(desktopSettingsAvailable, canAdmin.value)
+)
 /** The page shown follows ?category= so the main sidebar can switch it. */
 const activeCategory = computed<SettingsCategory>({
-  get: () => settingsCategoryFrom(route.query.category),
+  get: () => settingsCategoryFrom(route.query.category, desktopSettingsAvailable, canAdmin.value),
   set: (category) => void router.replace({ name: 'Settings', query: { category } })
 })
 
@@ -308,10 +310,19 @@ async function disconnectRemoteSession(): Promise<void> {
 }
 
 const remoteAccessDescription = computed(() => {
+  if (accessLevel.value === 'admin')
+    return 'Everything except host storage: engine, models, tokens and downloads'
   if (accessLevel.value === 'control') return 'Generation, gallery, runtime, and log controls'
   if (accessLevel.value === 'gallery') return 'Generation and read-only gallery access'
   return 'Generation and model selection only'
 })
+
+/** What stays on the host computer even for an admin session. */
+const remoteDesktopOnlyNote = computed(() =>
+  canAdmin.value
+    ? 'Host storage, sharing, certificates, and security settings remain desktop-only.'
+    : 'Host storage, downloads, installation, certificates, and security settings remain desktop-only.'
+)
 
 function storagePath(id: StorageDirectoryId): string {
   const settings = storageSettings.value
@@ -435,9 +446,10 @@ async function copyVersionInfo(): Promise<void> {
 }
 
 onMounted(async () => {
+  if (desktopSettingsAvailable) await loadStorageSettings()
+  // Admin sessions manage the engine over LAN too (see lanPolicy.ts).
+  if (canAdmin.value) await fetchConfig()
   if (!desktopSettingsAvailable) return
-  await loadStorageSettings()
-  await fetchConfig()
   await refreshLanStatus()
   await library.refresh()
 })
@@ -1051,8 +1063,7 @@ onUnmounted(() => {
             <div v-if="isRemote" class="mt-8 max-w-sm border-t border-border/70 pt-5">
               <h3 class="text-sm font-medium">Paired remote session</h3>
               <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                {{ remoteAccessDescription }}. Host storage, downloads, installation, certificates,
-                and security settings remain desktop-only.
+                {{ remoteAccessDescription }}. {{ remoteDesktopOnlyNote }}
               </p>
               <div class="mt-3 flex items-center gap-3 text-xs">
                 <span class="rounded-md bg-muted px-2 py-1 font-medium capitalize text-foreground">

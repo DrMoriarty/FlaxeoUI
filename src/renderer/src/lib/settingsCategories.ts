@@ -11,6 +11,8 @@ export interface SettingsCategoryInfo {
   icon: Component
   /** Only the desktop app (not a paired browser) can change it */
   desktopOnly: boolean
+  /** A paired LAN session with admin access may still open it (engine management) */
+  adminAllowed: boolean
 }
 
 export const SETTINGS_CATEGORIES: SettingsCategoryInfo[] = [
@@ -19,39 +21,57 @@ export const SETTINGS_CATEGORIES: SettingsCategoryInfo[] = [
     label: 'Engine & performance',
     description: 'The stable-diffusion.cpp engine Flaxeo runs, and how this computer runs it.',
     icon: Cpu,
-    desktopOnly: true
+    desktopOnly: true,
+    adminAllowed: true
   },
   {
     id: 'sharing',
     label: 'Sharing',
     description: 'Let phones and other computers on your network use this one.',
     icon: Share2,
-    desktopOnly: true
+    desktopOnly: true,
+    adminAllowed: false
   },
   {
     id: 'storage',
     label: 'Storage',
     description: 'Where your images, temporary files and models live.',
     icon: FolderOpen,
-    desktopOnly: true
+    desktopOnly: true,
+    adminAllowed: false
   },
   {
     id: 'general',
     label: 'General',
     description: 'Your name, theme and version.',
     icon: Settings,
-    desktopOnly: false
+    desktopOnly: false,
+    adminAllowed: false
   }
 ]
 
 const isDesktop = (): boolean => typeof window !== 'undefined' && Boolean(window.electronAPI)
 
-export function availableSettingsCategories(): SettingsCategoryInfo[] {
-  return SETTINGS_CATEGORIES.filter((c) => isDesktop() || !c.desktopOnly)
+/**
+ * Categories this client may show: the desktop app gets all of them, a paired
+ * browser only those that are not desktop-only — plus, for an admin session,
+ * the configuration pages the server opens to the admin level.
+ */
+export function availableSettingsCategories(
+  includeDesktop = isDesktop(),
+  isAdminSession = false
+): SettingsCategoryInfo[] {
+  return SETTINGS_CATEGORIES.filter(
+    (c) => !c.desktopOnly || includeDesktop || (isAdminSession && c.adminAllowed)
+  )
 }
 
 /** The category a `?category=` value means (falls back to the first available one). */
-export function settingsCategoryFrom(value: unknown): SettingsCategory {
-  const available = availableSettingsCategories()
+export function settingsCategoryFrom(
+  value: unknown,
+  includeDesktop = isDesktop(),
+  isAdminSession = false
+): SettingsCategory {
+  const available = availableSettingsCategories(includeDesktop, isAdminSession)
   return available.find((c) => c.id === value)?.id || available[0].id
 }

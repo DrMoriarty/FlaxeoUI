@@ -59,7 +59,7 @@ const toast = useToast()
 const configStore = useConfigStore()
 const { models, fetchModels } = useModels()
 const downloads = useModelDownloads()
-const { isRemote } = useRemoteSession()
+const { isRemote, canAdmin } = useRemoteSession()
 
 type Tab = 'catalog' | 'installed' | 'online' | 'url'
 const tab = ref<Tab>('catalog')
@@ -335,7 +335,7 @@ const tokenDraft = ref('')
 const tokenOpen = ref(false)
 
 async function loadToken(): Promise<void> {
-  if (isRemote) return
+  if (!canAdmin.value) return
   try {
     tokenConfigured.value = (
       await apiGet<{ configured: boolean }>('/api/models/hf-token')
@@ -366,7 +366,7 @@ const civitaiDraft = ref('')
 const civitaiOpen = ref(false)
 
 async function loadCivitaiToken(): Promise<void> {
-  if (isRemote) return
+  if (!canAdmin.value) return
   try {
     civitaiConfigured.value = (
       await apiGet<{ configured: boolean }>('/api/models/civitai-token')
@@ -443,7 +443,7 @@ onActivated(() => {
           >
             <FolderOpen class="size-3.5" /> Open models folder
           </button>
-          <Popover v-if="!isRemote" :open="tokenOpen" @update:open="(v) => (tokenOpen = v)">
+          <Popover v-if="canAdmin" :open="tokenOpen" @update:open="(v) => (tokenOpen = v)">
             <PopoverTrigger as-child>
               <button
                 type="button"
@@ -486,7 +486,7 @@ onActivated(() => {
               </button>
             </PopoverContent>
           </Popover>
-          <Popover v-if="!isRemote" :open="civitaiOpen" @update:open="(v) => (civitaiOpen = v)">
+          <Popover v-if="canAdmin" :open="civitaiOpen" @update:open="(v) => (civitaiOpen = v)">
             <PopoverTrigger as-child>
               <button
                 type="button"
@@ -773,7 +773,7 @@ onActivated(() => {
                 </div>
               </div>
               <button
-                v-if="missingFiles(pack, true).length && !isRemote"
+                v-if="missingFiles(pack, true).length && canAdmin"
                 type="button"
                 :disabled="downloads.busy.value"
                 class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-3 text-xs font-medium text-background disabled:opacity-40"
@@ -859,7 +859,7 @@ onActivated(() => {
                   }}
                 </span>
                 <button
-                  v-else-if="!fileInstalled(file) && !isRemote"
+                  v-else-if="!fileInstalled(file) && canAdmin"
                   type="button"
                   class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   :aria-label="`Download ${file.label}`"
@@ -922,7 +922,7 @@ onActivated(() => {
     <OnlineBrowser
       v-else-if="tab === 'online'"
       :category-options="categoryOptions"
-      :can-download="!isRemote"
+      :can-download="canAdmin"
     />
 
     <!-- Installed -->
@@ -1029,13 +1029,13 @@ onActivated(() => {
             !urlForm.filename.trim() ||
             !!urlError ||
             downloads.busy.value ||
-            isRemote
+            !canAdmin
           "
           class="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-medium text-background disabled:opacity-40"
         >
           <Download class="size-4" /> Download
         </button>
-        <p v-if="isRemote" class="text-xs text-muted-foreground">
+        <p v-if="!canAdmin" class="text-xs text-muted-foreground">
           Downloads can only be started on the desktop app.
         </p>
       </form>

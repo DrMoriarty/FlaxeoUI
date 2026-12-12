@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
-import { apiGet, isRemoteBrowser } from '@/services/api'
+import { apiGet } from '@/services/api'
+import { useRemoteSession } from '@/composables/useRemoteSession'
 
 export interface BackendProbeSlice {
   present?: boolean
@@ -34,6 +35,10 @@ const isProbing = ref(false)
  * Soft-gates UI controls from CLI help; server slice is extra visibility.
  */
 export function useBackendCapabilities() {
+  // Paired admin sessions probe like the desktop app; lower levels stay
+  // unprobed so every soft gate stays optimistic instead of hiding controls.
+  const { canAdmin } = useRemoteSession()
+
   const hasFlag = (flag: string): boolean => {
     if (!capabilities.value.probed) return true // optimistic until probed
     const normalized = flag.replace(/^--/, '')
@@ -91,7 +96,7 @@ export function useBackendCapabilities() {
   })
 
   async function fetchCapabilities(force = false): Promise<BackendCapabilities> {
-    if (isRemoteBrowser()) return capabilities.value
+    if (!canAdmin.value) return capabilities.value
     if (isProbing.value) return capabilities.value
     if (capabilities.value.probed && !force) return capabilities.value
 

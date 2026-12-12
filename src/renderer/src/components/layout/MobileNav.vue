@@ -7,11 +7,13 @@ import { useRemoteSession } from '@/composables/useRemoteSession'
 defineProps<{ currentTab: string }>()
 const emit = defineEmits<{ navigate: [tab: string] }>()
 
-const { isRemote, canViewGallery } = useRemoteSession()
+const { isRemote, canAdmin, canViewGallery } = useRemoteSession()
 
 const items = computed(() =>
   [...NAV_ITEMS, ...NAV_FOOTER.filter((item) => item.id === 'settings')].filter(
-    (item) => !(isRemote && item.desktopOnly) && !(item.needsGallery && !canViewGallery.value)
+    (item) =>
+      !(isRemote && !canAdmin.value && item.desktopOnly) &&
+      !(item.needsGallery && !canViewGallery.value)
   )
 )
 </script>

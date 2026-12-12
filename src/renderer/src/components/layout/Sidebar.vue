@@ -19,11 +19,13 @@ const props = withDefaults(
 /** toggle: hide the docked sidebar, or keep the floating preview open */
 const emit = defineEmits<{ navigate: [tab: string]; toggle: [] }>()
 
-const { isRemote, canViewGallery } = useRemoteSession()
+const { isRemote, canAdmin, canViewGallery } = useRemoteSession()
 
 const visible = (items: NavItem[]): NavItem[] =>
   items.filter(
-    (item) => !(isRemote && item.desktopOnly) && !(item.needsGallery && !canViewGallery.value)
+    (item) =>
+      !(isRemote && !canAdmin.value && item.desktopOnly) &&
+      !(item.needsGallery && !canViewGallery.value)
   )
 
 const main = computed(() => visible(NAV_ITEMS))

@@ -88,6 +88,13 @@ const STATIC_ENDPOINTS = new Map<string, LanEndpointClass>([
   ['POST /api/models/download', 'admin'],
   ['GET /api/downloads', 'admin'],
 
+  // Read-only engine probes that feed the admin's engine management UI
+  // (release list, host detection, capability flags, GPU device listing).
+  ['GET /api/backend/releases', 'admin'],
+  ['GET /api/backend/detect', 'admin'],
+  ['GET /api/backend/capabilities', 'admin'],
+  ['GET /api/backend/devices', 'admin'],
+
   ['POST /api/library/settings', 'admin']
 ])
 

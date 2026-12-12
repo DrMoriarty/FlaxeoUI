@@ -34,7 +34,7 @@ const route = useRoute()
 const router = useRouter()
 const { fetchModels } = useModels()
 const { fetchCapabilities } = useBackendCapabilities()
-const { isRemote, canViewGallery, canControl } = useRemoteSession()
+const { isRemote, canViewGallery, canControl, canAdmin } = useRemoteSession()
 const { isSetupNeeded, loadState, skipForNow, completeSetup, reopenSetup } = useSetup()
 
 const showFloatingLogs = ref(false)
@@ -139,6 +139,7 @@ function runCommand(item: CommandItem): void {
   } else if (action.type === 'settings') {
     openSettingsCategory(action.category ?? null)
   } else if (action.type === 'folder') {
+    if (isRemote) return // local folder actions only make sense in the desktop shell
     if (action.which === 'models') window.electronAPI?.openModelsFolder()
     else window.electronAPI?.openGalleryFolder()
   }
@@ -197,9 +198,12 @@ function requireRemotePairing(): void {
 
 function redirectUnauthorizedRemoteRoute(): void {
   if (!isRemote || remoteAuthBlocked.value) return
+  const name = route.name as string
   if (
-    ['Quantization', 'Models', 'Settings'].includes(route.name as string) ||
-    (route.name === 'Assets' && !canViewGallery.value)
+    // Quantization needs desktop-only endpoints regardless of the access level.
+    name === 'Quantization' ||
+    (['Models', 'Settings'].includes(name) && !canAdmin.value) ||
+    (name === 'Assets' && !canViewGallery.value)
   ) {
     void router.replace('/create')
   }

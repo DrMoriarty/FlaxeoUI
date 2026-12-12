@@ -15,11 +15,14 @@ export function useRemoteSession() {
     () => !isRemote || lanAccessIncludes(accessLevel.value, 'gallery')
   )
   const canControl = computed(() => !isRemote || lanAccessIncludes(accessLevel.value, 'control'))
+  /** May this session touch the engine/backend/model configuration UI? */
+  const canAdmin = computed(() => !isRemote || lanAccessIncludes(accessLevel.value, 'admin'))
 
   return {
     isRemote,
     accessLevel: readonly(accessLevel),
     canViewGallery,
-    canControl
+    canControl,
+    canAdmin
   }
 }

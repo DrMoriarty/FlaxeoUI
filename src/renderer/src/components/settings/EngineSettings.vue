@@ -24,6 +24,9 @@ const engine = useBackend()
 const connection = useConnection()
 const toast = useToast()
 
+/** Opening local folders only makes sense inside the desktop shell. */
+const isDesktopApp = Boolean(window.electronAPI)
+
 const chooserOpen = ref(false)
 const chosenTag = ref('')
 const chosenAsset = ref('')
@@ -607,6 +610,7 @@ onMounted(async () => {
             Use
           </button>
           <button
+            v-if="isDesktopApp"
             type="button"
             class="aui-icon-button inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
             aria-label="Open the custom folder"
@@ -622,7 +626,7 @@ onMounted(async () => {
         newest build.
       </p>
     </section>
-    <section v-else-if="!chooserOpen" class="text-sm text-muted-foreground">
+    <section v-else-if="!chooserOpen && isDesktopApp" class="text-sm text-muted-foreground">
       Have your own build?
       <button
         type="button"

@@ -173,8 +173,10 @@ describe('LAN endpoint policy', () => {
 
   it('never classifies sensitive desktop and internal routes', () => {
     const forbidden: ReadonlyArray<readonly [string, string]> = [
-      ['GET', '/api/backend/capabilities'],
-      ['GET', '/api/backend/releases'],
+      ['POST', '/api/backend/capabilities'],
+      ['POST', '/api/backend/releases'],
+      ['POST', '/api/backend/detect'],
+      ['POST', '/api/backend/devices'],
       ['POST', '/api/downloads/clear-completed'],
       ['POST', '/api/convert'],
       ['GET', '/api/file'],
@@ -264,7 +266,7 @@ describe('LAN endpoint policy', () => {
       endpointClass: null,
       reason: 'unknown-endpoint'
     })
-    assert.deepEqual(denied('GET', '/api/backend/devices'), {
+    assert.deepEqual(denied('GET', '/api/network/status'), {
       allowed: false,
       endpointClass: null,
       reason: 'unknown-endpoint'
@@ -320,7 +322,7 @@ describe('team library endpoints', () => {
     )
   })
 
-  it('keeps library settings and device listing below admin', () => {
+  it('keeps library settings below admin and opens engine probes to admin only', () => {
     const control = { paired: true, accessLevel: 'control' as const }
     assert.equal(
       isLanRequestAllowed({ ...control, method: 'POST', path: '/api/library/settings' }),
@@ -337,7 +339,7 @@ describe('team library endpoints', () => {
     )
     assert.equal(
       isLanRequestAllowed({ ...admin, method: 'GET', path: '/api/backend/devices' }),
-      false
+      true
     )
   })
 })
@@ -384,7 +386,11 @@ describe('admin-class server configuration endpoints', () => {
     ['POST', '/api/models/download'],
     ['GET', '/api/downloads'],
     ['POST', '/api/downloads/dl_1700000000000_ab12cd/cancel'],
-    ['POST', '/api/library/settings']
+    ['POST', '/api/library/settings'],
+    ['GET', '/api/backend/releases'],
+    ['GET', '/api/backend/detect'],
+    ['GET', '/api/backend/capabilities'],
+    ['GET', '/api/backend/devices']
   ]
 
   it('admits a paired admin session to every configuration endpoint', () => {

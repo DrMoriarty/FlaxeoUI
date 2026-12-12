@@ -3,11 +3,14 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { availableSettingsCategories, settingsCategoryFrom } from '@/lib/settingsCategories'
+import { useRemoteSession } from '@/composables/useRemoteSession'
 
 const route = useRoute()
 const router = useRouter()
-const categories = availableSettingsCategories()
-const active = computed(() => settingsCategoryFrom(route.query.category))
+const { canAdmin } = useRemoteSession()
+const isDesktopApp = Boolean(window.electronAPI)
+const categories = availableSettingsCategories(isDesktopApp, canAdmin.value)
+const active = computed(() => settingsCategoryFrom(route.query.category, isDesktopApp, canAdmin.value))
 </script>
 
 <template>
