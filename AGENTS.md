@@ -15,7 +15,7 @@ node ./server.js     # API server only, no Electron (requires prior build)
 
 CI order (`.github/workflows/build.yml`): `npm ci` → `typecheck` → `lint:ci` → `test` → build. Match it when validating changes.
 
-- Node **22.12+** is required (Electron 41). Tests run on plain `node --experimental-strip-types --test` — no test framework, no ts-node; keep tests importable as raw TS.
+- Node **22.12+** is required (Electron 41) — and the Node build must ship **TypeScript support** (official nodejs.org builds and nvm/fnm/volta installs bundle it; some Linux distro packages compile without it). Tests run on plain `node --experimental-strip-types --test` — no test framework, no ts-node; keep tests importable as raw TS. `npm test` goes through `run-tests.mjs`, which probes type-stripping first and fails fast with an explanatory message (`ERR_NO_TYPESCRIPT`) if the Node build lacks it.
 - Tests live **only in `src/shared/*.test.ts`** (colocated, matched by the `src/shared/*.test.ts` glob). There is no test runner for `src/main`, `src/server`, or renderer code.
 - `postinstall` runs `electron-builder install-app-deps` — use `npm`, not pnpm/yarn.
 

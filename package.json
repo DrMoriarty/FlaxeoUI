@@ -15,7 +15,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
-    "test": "node --experimental-strip-types --test src/shared/*.test.ts",
+    "test": "node run-tests.mjs src/shared/*.test.ts",
     "start": "electron-vite preview -- --no-sandbox",
     "dev": "electron-vite build && node generate-renderer-manifest.mjs out/renderer && node build-server.js && electron-vite dev -- --no-sandbox",
     "build": "npm run typecheck && electron-vite build && node generate-renderer-manifest.mjs out/renderer && node build-server.js",
