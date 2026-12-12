@@ -29,7 +29,7 @@ CI order (`.github/workflows/build.yml`): `npm ci` → `typecheck` → `lint:ci`
 
 - Never hand-edit anything under `out/`, `dist/`, or `build-structure/` — all generated.
 - `npm run build:win` / `build:linux` run `create-folder-structure.js` first (pre-step), which scaffolds `build-structure/{models,backend,temp}` with `.gitkeep` files and the ~20 canonical `models/*` subdirs (diffusion, vae, clip, loras, tokenizers, …). The canonical subdir list lives in `create-folder-structure.js`; keep it in sync when adding a model type.
-- `models/`, `backend/`, `output/`, `temp/`, `library/` are runtime data dirs: gitignored except `.gitkeep` scaffolding, and eslint-ignored. Backend binaries go under `backend/custom/`.
+- `models/`, `backend/`, `output/`, `temp/`, `library/`, `lan-security/` are runtime data dirs: gitignored except `.gitkeep` scaffolding, and eslint-ignored. Backend binaries go under `backend/custom/`. `lan-security/` (generated LAN CA + leaf certificates from `src/server/lanCertificate.ts`) is ignored entirely — it contains private keys (`flaxeo-local-ca.key.pem`), never scaffolding.
 
 ## Architecture
 

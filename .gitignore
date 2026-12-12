@@ -18,6 +18,9 @@ backend/**/*
 !backend/**/.gitkeep
 output/**/*
 !output/**/.gitkeep
+library/**/*
+!library/**/.gitkeep
+lan-security/
 .drcode/tasks/
 .drcode/settings.json
 .drcode/mcp.json
