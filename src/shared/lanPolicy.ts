@@ -67,7 +67,28 @@ const STATIC_ENDPOINTS = new Map<string, LanEndpointClass>([
   ['GET /api/logs/stream', 'control'],
   ['POST /api/logs/clear', 'control'],
   ['POST /api/library/save', 'control'],
-  ['POST /api/library/delete', 'control']
+  ['POST /api/library/delete', 'control'],
+
+  // Server configuration and engine management: desktop loopback or an
+  // admin-level paired session (see isDesktopOrAdmin in server/members.ts).
+  ['GET /api/backend/config', 'admin'],
+  ['POST /api/backend/config', 'admin'],
+  ['POST /api/backend/set-active', 'admin'],
+  ['POST /api/backend/use-custom', 'admin'],
+  ['POST /api/backend/download', 'admin'],
+  ['POST /api/backend/remove', 'admin'],
+
+  ['POST /api/loaded-model', 'admin'],
+  // Token endpoints return only a `configured` flag — never the token value.
+  ['GET /api/models/hf-token', 'admin'],
+  ['POST /api/models/hf-token', 'admin'],
+  ['GET /api/models/civitai-token', 'admin'],
+  ['POST /api/models/civitai-token', 'admin'],
+
+  ['POST /api/models/download', 'admin'],
+  ['GET /api/downloads', 'admin'],
+
+  ['POST /api/library/settings', 'admin']
 ])
 
 const ACCESS_RANK: Readonly<Record<LanAccessLevel, number>> = {
@@ -134,6 +155,12 @@ export function classifyLanEndpoint(method: unknown, path: unknown): LanEndpoint
     if (method === 'DELETE') return rows && sessionMatch[2] ? 'generation' : 'gallery'
     return null
   }
+
+  // Download progress and cancellation: /api/downloads/<id>/cancel
+  // The id is always `dl_<timestamp>_<random>` (createDownloadTask), so the
+  // service verbs like `clear-completed` never classify as cancellable ids.
+  const downloadCancelMatch = /^\/api\/downloads\/(dl_[0-9]+_[a-z0-9]{2,8})\/cancel$/.exec(path)
+  if (downloadCancelMatch) return method === 'POST' ? 'admin' : null
 
   const mediaMatch = /^\/api\/media\/([^/]+)(?:\/(content|export))?$/.exec(path)
   if (!mediaMatch || !isCanonicalLanMediaId(mediaMatch[1])) return null

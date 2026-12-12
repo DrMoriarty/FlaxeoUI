@@ -5,7 +5,7 @@ import { promisify } from 'util'
 import AdmZip from 'adm-zip'
 import * as tar from 'tar'
 import type { Express } from 'express'
-import type { AppContext } from '../types'
+import type { AppContext, BackendConfig } from '../types'
 import {
   backendDirPlatformMismatch,
   backendHasBinaries,
@@ -18,6 +18,16 @@ import { stopLoadedModel } from '../loadedModel'
 import { getHelpForUi, invalidateCapabilitiesCache } from '../capabilitiesCache'
 
 const execFileAsync = promisify(execFile)
+
+/** Tokens must never leave the server: only whether they are configured. */
+function publicBackendConfig(config: BackendConfig): BackendConfig {
+  const { huggingFaceToken, civitaiToken, ...rest } = config
+  return {
+    ...rest,
+    hfTokenConfigured: typeof huggingFaceToken === 'string' && huggingFaceToken.length > 0,
+    civitaiTokenConfigured: typeof civitaiToken === 'string' && civitaiToken.length > 0
+  }
+}
 
 function parseDeviceList(text: string): Array<{ name: string; description: string }> {
   return text
@@ -373,7 +383,7 @@ export function registerBackendRoutes(app: Express, ctx: AppContext): void {
       }
       ctx.state.backendConfig = next
       ctx.saveBackendConfig()
-      res.json({ success: true, config: ctx.state.backendConfig })
+      res.json({ success: true, config: publicBackendConfig(ctx.state.backendConfig) })
     } catch (error: unknown) {
       res.status(500).json({ error: error instanceof Error ? error.message : String(error) })
     }

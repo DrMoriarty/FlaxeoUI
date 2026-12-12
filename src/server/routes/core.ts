@@ -8,6 +8,7 @@ import { backendHasBinaries } from '../sd'
 import { loadedModelStatus, stopLoadedModel } from '../loadedModel'
 import { downloadFile, listFiles } from '../utils'
 import { getModelsPayload, invalidateModelsCache } from '../modelsCache'
+import { isDesktopOrAdmin } from '../members'
 
 const MODEL_DOWNLOAD_DIRS = new Set<string>(MODEL_DIRECTORY_KEYS)
 
@@ -114,15 +115,15 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
     res.json({ files })
   })
 
-  /** Desktop only: whether a Hugging Face token is set (the token is never returned). */
+  /** Desktop or admin session: whether a Hugging Face token is set (the token is never returned). */
   app.get('/api/models/hf-token', (_req, res) => {
-    if (res.locals.lanSession) return res.status(403).json({ error: 'Desktop only' })
+    if (!isDesktopOrAdmin(res)) return res.status(403).json({ error: 'Desktop only' })
     const token = ctx.state.backendConfig.huggingFaceToken
     res.json({ configured: typeof token === 'string' && token.length > 0 })
   })
 
   app.post('/api/models/hf-token', (req, res) => {
-    if (res.locals.lanSession) return res.status(403).json({ error: 'Desktop only' })
+    if (!isDesktopOrAdmin(res)) return res.status(403).json({ error: 'Desktop only' })
     const token = typeof req.body?.token === 'string' ? req.body.token.trim() : ''
     if (token && !/^hf_[A-Za-z0-9]{20,}$/.test(token))
       return res.status(400).json({ error: 'That does not look like a Hugging Face token (hf_…).' })
@@ -241,9 +242,9 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
     res.json({ success: true })
   })
 
-  /** "Keep the model loaded" (Settings → Engine). Desktop only; sd-server loads on the next run. */
+  /** "Keep the model loaded" (Settings → Engine); sd-server loads on the next run. */
   app.post('/api/loaded-model', (req, res) => {
-    if (res.locals.lanSession) return res.status(403).json({ error: 'Desktop only' })
+    if (!isDesktopOrAdmin(res)) return res.status(403).json({ error: 'Desktop only' })
     const enabled = req.body?.enabled === true
     ctx.state.backendConfig.keepModelLoaded = enabled
     ctx.saveBackendConfig()

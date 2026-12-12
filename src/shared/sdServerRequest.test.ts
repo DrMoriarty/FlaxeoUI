@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { cliOnlyReason, imgGenRequest, splitLoraTags } from './sdServerRequest.ts'
-import { classifyLanEndpoint } from './lanPolicy.ts'
+import { classifyLanEndpoint, isLanRequestAllowed } from './lanPolicy.ts'
 
 describe('sd-server request mapping', () => {
   it('turns prompt LoRA tags into the structured list', () => {
@@ -88,8 +88,26 @@ describe('sd-server request mapping', () => {
     assert.equal(cliOnlyReason({ cliOptions: '{}' }), '')
   })
 
-  it('keeps the keep-loaded switch desktop only', () => {
-    assert.equal(classifyLanEndpoint('POST', '/api/loaded-model'), null)
+  it('gates the keep-loaded switch to admin sessions', () => {
+    assert.equal(classifyLanEndpoint('POST', '/api/loaded-model'), 'admin')
+    assert.equal(
+      isLanRequestAllowed({
+        method: 'POST',
+        path: '/api/loaded-model',
+        paired: true,
+        accessLevel: 'control'
+      }),
+      false
+    )
+    assert.equal(
+      isLanRequestAllowed({
+        method: 'POST',
+        path: '/api/loaded-model',
+        paired: true,
+        accessLevel: 'admin'
+      }),
+      true
+    )
     assert.equal(classifyLanEndpoint('POST', '/api/generate'), null)
   })
 })

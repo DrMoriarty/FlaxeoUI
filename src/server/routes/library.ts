@@ -7,7 +7,7 @@ import multer from 'multer'
 import type { Express, Response } from 'express'
 import type { AppContext, JsonObject } from '../types'
 import { errorMessage } from '../utils'
-import { requestOwner } from '../members'
+import { requestOwner, isDesktopOrAdmin } from '../members'
 import {
   deleteItem,
   isCollection,
@@ -59,9 +59,9 @@ export function registerLibraryRoutes(app: Express, ctx: AppContext): void {
     }
   })
 
-  /** Desktop only: the name shown on your generations. */
+  /** Desktop or admin session: the name shown on your generations. */
   app.post('/api/library/settings', (req, res) => {
-    if (!isDesktopRequest(res)) return res.status(403).json({ message: 'Desktop only' })
+    if (!isDesktopOrAdmin(res)) return res.status(403).json({ message: 'Desktop only' })
     const body = (req.body || {}) as JsonObject
     ctx.state.backendConfig.memberName = cleanMemberName(body.memberName)
     ctx.saveBackendConfig()

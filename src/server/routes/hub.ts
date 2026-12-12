@@ -9,6 +9,7 @@ import path from 'path'
 import type { Express } from 'express'
 import type { AppContext } from '../types'
 import { errorMessage } from '../utils'
+import { isDesktopOrAdmin } from '../members'
 import { familyById } from '../../shared/modelFamilies'
 import {
   CIVITAI_TYPES,
@@ -274,15 +275,15 @@ export function registerHubRoutes(app: Express, ctx: AppContext): void {
     }
   })
 
-  /** Desktop only: whether a Civitai API key is set (never returned). */
+  /** Desktop or admin session: whether a Civitai API key is set (never returned). */
   app.get('/api/models/civitai-token', (_req, res) => {
-    if (res.locals.lanSession) return res.status(403).json({ error: 'Desktop only' })
+    if (!isDesktopOrAdmin(res)) return res.status(403).json({ error: 'Desktop only' })
     const token = ctx.state.backendConfig.civitaiToken
     res.json({ configured: typeof token === 'string' && token.length > 0 })
   })
 
   app.post('/api/models/civitai-token', (req, res) => {
-    if (res.locals.lanSession) return res.status(403).json({ error: 'Desktop only' })
+    if (!isDesktopOrAdmin(res)) return res.status(403).json({ error: 'Desktop only' })
     const token = typeof req.body?.token === 'string' ? req.body.token.trim() : ''
     if (token && !/^[A-Za-z0-9]{16,128}$/.test(token))
       return res.status(400).json({ error: 'That does not look like a Civitai API key.' })

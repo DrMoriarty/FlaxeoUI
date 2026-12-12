@@ -175,11 +175,6 @@ describe('LAN endpoint policy', () => {
     const forbidden: ReadonlyArray<readonly [string, string]> = [
       ['GET', '/api/backend/capabilities'],
       ['GET', '/api/backend/releases'],
-      ['POST', '/api/backend/config'],
-      ['POST', '/api/backend/download'],
-      ['POST', '/api/models/download'],
-      ['GET', '/api/downloads'],
-      ['POST', '/api/downloads/task_1/cancel'],
       ['POST', '/api/downloads/clear-completed'],
       ['POST', '/api/convert'],
       ['GET', '/api/file'],
@@ -218,7 +213,7 @@ describe('LAN endpoint policy', () => {
     assert.equal(allowedAt('admin', 'GET', '/api/models'), true)
     assert.equal(allowedAt('admin', 'GET', '/api/gallery'), true)
     assert.equal(allowedAt('admin', 'POST', '/api/stop'), true)
-    assert.equal(allowedAt('admin', 'GET', '/api/backend/config'), false)
+    assert.equal(allowedAt('admin', 'GET', '/api/backend/config'), true)
   })
 
   it('returns actionable deny decisions for middleware', () => {
@@ -325,7 +320,7 @@ describe('team library endpoints', () => {
     )
   })
 
-  it('keeps library settings and device listing desktop-only', () => {
+  it('keeps library settings and device listing below admin', () => {
     const control = { paired: true, accessLevel: 'control' as const }
     assert.equal(
       isLanRequestAllowed({ ...control, method: 'POST', path: '/api/library/settings' }),
@@ -335,11 +330,20 @@ describe('team library endpoints', () => {
       isLanRequestAllowed({ ...control, method: 'GET', path: '/api/backend/devices' }),
       false
     )
+    const admin = { paired: true, accessLevel: 'admin' as const }
+    assert.equal(
+      isLanRequestAllowed({ ...admin, method: 'POST', path: '/api/library/settings' }),
+      true
+    )
+    assert.equal(
+      isLanRequestAllowed({ ...admin, method: 'GET', path: '/api/backend/devices' }),
+      false
+    )
   })
 })
 
 describe('model library endpoints', () => {
-  it('lets paired devices read model files but keeps the HF token desktop-only', () => {
+  it('lets paired devices read model files but keeps the HF token below admin', () => {
     const base = { paired: true, accessLevel: 'control' as const }
     assert.equal(isLanRequestAllowed({ ...base, method: 'GET', path: '/api/models/files' }), true)
     assert.equal(
@@ -349,6 +353,92 @@ describe('model library endpoints', () => {
     assert.equal(
       isLanRequestAllowed({ ...base, method: 'POST', path: '/api/models/hf-token' }),
       false
+    )
+    const admin = { paired: true, accessLevel: 'admin' as const }
+    assert.equal(
+      isLanRequestAllowed({ ...admin, method: 'GET', path: '/api/models/hf-token' }),
+      true
+    )
+    assert.equal(
+      isLanRequestAllowed({ ...admin, method: 'POST', path: '/api/models/hf-token' }),
+      true
+    )
+  })
+})
+
+describe('admin-class server configuration endpoints', () => {
+  /** Every endpoint pair the admin level must be able to reach. */
+  const adminEndpoints: ReadonlyArray<readonly [string, string]> = [
+    ['GET', '/api/backend/config'],
+    ['POST', '/api/backend/config'],
+    ['POST', '/api/backend/set-active'],
+    ['POST', '/api/backend/use-custom'],
+    ['POST', '/api/backend/download'],
+    ['POST', '/api/backend/remove'],
+    ['POST', '/api/loaded-model'],
+    ['POST', '/api/stop'],
+    ['GET', '/api/models/hf-token'],
+    ['POST', '/api/models/hf-token'],
+    ['GET', '/api/models/civitai-token'],
+    ['POST', '/api/models/civitai-token'],
+    ['POST', '/api/models/download'],
+    ['GET', '/api/downloads'],
+    ['POST', '/api/downloads/dl_1700000000000_ab12cd/cancel'],
+    ['POST', '/api/library/settings']
+  ]
+
+  it('admits a paired admin session to every configuration endpoint', () => {
+    for (const [method, path] of adminEndpoints) {
+      assert.equal(
+        isLanRequestAllowed({ method, path, paired: true, accessLevel: 'admin' }),
+        true,
+        `${method} ${path}`
+      )
+    }
+  })
+
+  it('rejects lower access levels with insufficient-access', () => {
+    for (const accessLevel of ['generation', 'gallery', 'control'] as const) {
+      for (const [method, path] of adminEndpoints) {
+        const decision = evaluateLanRequest({ method, path, paired: true, accessLevel })
+        // /api/stop is control-class: control sessions may use it, admin too.
+        const isStop = path === '/api/stop'
+        if (accessLevel === 'control' && isStop) {
+          assert.equal(decision.allowed, true, `${method} ${path} @ ${accessLevel}`)
+          continue
+        }
+        assert.deepEqual(
+          decision,
+          {
+            allowed: false,
+            endpointClass: isStop ? 'control' : 'admin',
+            reason: 'insufficient-access'
+          },
+          `${method} ${path} @ ${accessLevel}`
+        )
+      }
+    }
+  })
+
+  it('stays closed without pairing and keeps malformed download ids unknown', () => {
+    for (const [method, path] of adminEndpoints) {
+      const decision = evaluateLanRequest({
+        method,
+        path,
+        paired: false,
+        accessLevel: 'admin'
+      })
+      if (path === '/api/stop') continue // control class, same pairing gate anyway
+      assert.equal(decision.reason, 'pairing-required', `${method} ${path}`)
+    }
+    assert.equal(classifyLanEndpoint('POST', '/api/downloads/clear-completed/cancel'), null)
+    assert.equal(classifyLanEndpoint('POST', '/api/downloads/a b/cancel'), null)
+    assert.equal(classifyLanEndpoint('POST', '/api/downloads/dl_1/cancel'), null)
+    assert.equal(classifyLanEndpoint('POST', '/api/downloads/dl_x/cancel'), null)
+    assert.equal(classifyLanEndpoint('GET', '/api/downloads/dl_1700000000000_ab12cd/cancel'), null)
+    assert.equal(
+      classifyLanEndpoint('POST', '/api/downloads/dl_1700000000000_ab12cd/canceled'),
+      null
     )
   })
 })
