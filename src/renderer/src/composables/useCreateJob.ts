@@ -127,7 +127,9 @@ export function useCreateJob() {
       by: library.memberName,
       setup: pickSetup(config)
     }
-    void sessions.saveRow(row)
+    // Pin the row to this session: the user may switch sessions while the job runs.
+    const sessionId = sessions.activeId
+    void sessions.saveRow(row, sessionId)
 
     const formParts: FormPart[] | undefined = request.mask
       ? [
@@ -137,7 +139,7 @@ export function useCreateJob() {
       : undefined
 
     const finish = (patch: Partial<SessionRow>): void => {
-      void sessions.saveRow({ ...row, ...patch, finishedAt: Date.now() })
+      void sessions.saveRow({ ...row, ...patch, finishedAt: Date.now() }, sessionId)
     }
 
     queue.enqueue({
@@ -213,9 +215,10 @@ export function useCreateJob() {
       by: library.memberName,
       setup: null
     }
-    void sessions.saveRow(row)
+    const sessionId = sessions.activeId
+    void sessions.saveRow(row, sessionId)
     const finish = (patch: Partial<SessionRow>): void => {
-      void sessions.saveRow({ ...row, ...patch, finishedAt: Date.now() })
+      void sessions.saveRow({ ...row, ...patch, finishedAt: Date.now() }, sessionId)
     }
     queue.enqueue({
       surface: 'upscale',

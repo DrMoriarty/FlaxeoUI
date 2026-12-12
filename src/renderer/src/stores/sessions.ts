@@ -80,17 +80,24 @@ export const useSessionsStore = defineStore('sessions', () => {
     writeActiveId(active.value.id)
   }
 
-  /** Add or update a row locally and on the server. */
-  async function saveRow(row: SessionRow): Promise<void> {
+  /**
+   * Add or update a row locally and on the server. `sessionId` targets the session the row
+   * belongs to: a job finishing later must land there, not in whatever session is open now.
+   * An empty/missing id keeps the old behavior (the currently active session).
+   */
+  async function saveRow(row: SessionRow, sessionId?: string): Promise<void> {
     if (!active.value) start()
     const session = active.value as Session
-    const index = session.rows.findIndex((r) => r.id === row.id)
-    if (index >= 0) session.rows[index] = row
-    else session.rows.push(row)
-    session.updatedAt = Date.now()
+    const targetId = sessionId || session.id
+    if (targetId === session.id) {
+      const index = session.rows.findIndex((r) => r.id === row.id)
+      if (index >= 0) session.rows[index] = row
+      else session.rows.push(row)
+      session.updatedAt = Date.now()
+    }
     try {
-      await apiPost(`/api/sessions/${session.id}/rows`, { row })
-      if (!summaries.value.some((s) => s.id === session.id) || row.status !== 'running') {
+      await apiPost(`/api/sessions/${targetId}/rows`, { row })
+      if (!summaries.value.some((s) => s.id === targetId) || row.status !== 'running') {
         void refreshList()
       }
     } catch (e) {
