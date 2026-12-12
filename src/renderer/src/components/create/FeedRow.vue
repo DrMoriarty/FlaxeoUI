@@ -134,11 +134,14 @@ function onDragStart(event: DragEvent, file: string): void {
       Stopped.
     </p>
 
-    <div v-if="row.outputs.length || placeholders" class="mt-3 -mx-12 flex gap-2 overflow-x-auto px-12 pb-1">
+    <div
+      v-if="row.outputs.length || placeholders"
+      class="mt-3 -mx-12 flex gap-2 overflow-x-auto px-12 pb-1"
+    >
       <div
         v-for="(file, index) in row.outputs"
         :key="file"
-        class="group/tile relative h-56 shrink-0 rounded-lg bg-muted sm:h-64"
+        class="group/tile relative h-56 shrink-0 rounded-lg bg-muted hover:z-10 focus-within:z-10 sm:h-64"
         draggable="true"
         @dragstart="onDragStart($event, file)"
       >
