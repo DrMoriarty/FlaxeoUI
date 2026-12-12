@@ -17,6 +17,7 @@ import {
   isLanTransport,
   isPrivateIpv4,
   lanSessionLifetimeMs,
+  resolveLanAccessLevelForTransport,
   restoreLanSessions,
   serializeLanSessions,
   type LanAccessLevel,
@@ -278,7 +279,9 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     const requestedAccessLevel = isLanAccessLevel(config.accessLevel)
       ? config.accessLevel
       : 'generation'
-    const nextAccessLevel = nextTransport === 'http' ? 'generation' : requestedAccessLevel
+    // Admin is HTTPS-only: over plain HTTP the whole start must fail instead
+    // of silently downgrading the elevated level (see shared guard + tests).
+    const nextAccessLevel = resolveLanAccessLevelForTransport(nextTransport, requestedAccessLevel)
     let server: http.Server | https.Server
     let fingerprint: string | null = null
     if (nextTransport === 'https') {

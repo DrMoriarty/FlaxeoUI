@@ -8,7 +8,8 @@ import {
   isLanRequestAllowed,
   lanAccessIncludes,
   type LanAccessLevel,
-  type LanEndpointClass
+  type LanEndpointClass,
+  type LanPolicyDecision
 } from './lanPolicy.ts'
 
 function expectClass(
@@ -22,13 +23,38 @@ function expectClass(
 
 describe('LAN endpoint policy', () => {
   it('defines the access-level hierarchy', () => {
-    assert.deepEqual(LAN_ACCESS_LEVELS, ['generation', 'gallery', 'control'])
+    assert.deepEqual(LAN_ACCESS_LEVELS, ['generation', 'gallery', 'control', 'admin'])
     assert.equal(lanAccessIncludes('generation', 'generation'), true)
     assert.equal(lanAccessIncludes('generation', 'gallery'), false)
     assert.equal(lanAccessIncludes('gallery', 'generation'), true)
     assert.equal(lanAccessIncludes('gallery', 'control'), false)
     assert.equal(lanAccessIncludes('control', 'gallery'), true)
     assert.equal(lanAccessIncludes(null, 'generation'), false)
+  })
+
+  it('ranks admin above every other level', () => {
+    assert.equal(lanAccessIncludes('admin', 'generation'), true)
+    assert.equal(lanAccessIncludes('admin', 'gallery'), true)
+    assert.equal(lanAccessIncludes('admin', 'control'), true)
+    assert.equal(lanAccessIncludes('admin', 'admin'), true)
+    assert.equal(lanAccessIncludes('generation', 'admin'), false)
+    assert.equal(lanAccessIncludes('gallery', 'admin'), false)
+    assert.equal(lanAccessIncludes('control', 'admin'), false)
+    assert.equal(lanAccessIncludes(null, 'admin'), false)
+    assert.equal(lanAccessIncludes(undefined, 'admin'), false)
+  })
+
+  it('lets admin sessions reach every non-public endpoint class', () => {
+    const allowed = (method: string, path: string): boolean =>
+      isLanRequestAllowed({ method, path, paired: true, accessLevel: 'admin' })
+    assert.equal(allowed('GET', '/api/models'), true)
+    assert.equal(allowed('POST', '/api/generate-cli'), true)
+    assert.equal(allowed('GET', '/api/gallery'), true)
+    assert.equal(allowed('DELETE', '/api/media/media_01'), true)
+    assert.equal(allowed('POST', '/api/stop'), true)
+    assert.equal(allowed('POST', '/api/library/save'), true)
+    assert.equal(allowed('GET', '/api/sessions/ses-abc'), true)
+    assert.equal(allowed('GET', '/output/gen_123.png'), true)
   })
 
   it('makes only the exact authentication pairs public', () => {
@@ -189,6 +215,10 @@ describe('LAN endpoint policy', () => {
     assert.equal(allowedAt('control', 'GET', '/api/gallery'), true)
     assert.equal(allowedAt('control', 'POST', '/api/stop'), true)
     assert.equal(allowedAt('control', 'GET', '/api/backend/config'), false)
+    assert.equal(allowedAt('admin', 'GET', '/api/models'), true)
+    assert.equal(allowedAt('admin', 'GET', '/api/gallery'), true)
+    assert.equal(allowedAt('admin', 'POST', '/api/stop'), true)
+    assert.equal(allowedAt('admin', 'GET', '/api/backend/config'), false)
   })
 
   it('returns actionable deny decisions for middleware', () => {
@@ -220,11 +250,36 @@ describe('LAN endpoint policy', () => {
       { allowed: false, endpointClass: 'control', reason: 'insufficient-access' }
     )
   })
+
+  it('still denies unknown and never-classified endpoints for admin sessions', () => {
+    const denied = (method: string, path: string): LanPolicyDecision =>
+      evaluateLanRequest({ method, path, paired: true, accessLevel: 'admin' })
+    assert.deepEqual(denied('GET', '/api/unknown'), {
+      allowed: false,
+      endpointClass: null,
+      reason: 'unknown-endpoint'
+    })
+    assert.deepEqual(denied('GET', '/api/internal/lan'), {
+      allowed: false,
+      endpointClass: null,
+      reason: 'unknown-endpoint'
+    })
+    assert.deepEqual(denied('GET', '/api/models/'), {
+      allowed: false,
+      endpointClass: null,
+      reason: 'unknown-endpoint'
+    })
+    assert.deepEqual(denied('GET', '/api/backend/devices'), {
+      allowed: false,
+      endpointClass: null,
+      reason: 'unknown-endpoint'
+    })
+  })
 })
 
 describe('team library endpoints', () => {
   it('keeps persistent workflow image imports desktop-only', () => {
-    for (const accessLevel of ['generation', 'gallery', 'control'] as const) {
+    for (const accessLevel of ['generation', 'gallery', 'control', 'admin'] as const) {
       assert.equal(
         isLanRequestAllowed({
           paired: true,

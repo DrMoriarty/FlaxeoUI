@@ -80,7 +80,8 @@ findAvailablePort(ctx.port, ctx.host)
             transport: process.env.FLAXEO_LAN_TRANSPORT === 'http' ? 'http' : 'https',
             accessLevel:
               process.env.FLAXEO_LAN_ACCESS_LEVEL === 'gallery' ||
-              process.env.FLAXEO_LAN_ACCESS_LEVEL === 'control'
+              process.env.FLAXEO_LAN_ACCESS_LEVEL === 'control' ||
+              process.env.FLAXEO_LAN_ACCESS_LEVEL === 'admin'
                 ? process.env.FLAXEO_LAN_ACCESS_LEVEL
                 : 'generation',
             keyPath: process.env.FLAXEO_LAN_KEY_PATH,

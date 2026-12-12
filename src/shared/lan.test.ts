@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { buildLanPairingUrl, extractLanPairingCode, isPrivateIpv4 } from './lan.ts'
+import {
+  buildLanPairingUrl,
+  extractLanPairingCode,
+  isLanAccessLevel,
+  isPrivateIpv4,
+  resolveLanAccessLevelForTransport
+} from './lan.ts'
 
 describe('isPrivateIpv4', () => {
   it('accepts RFC1918 addresses', () => {
@@ -15,6 +21,41 @@ describe('isPrivateIpv4', () => {
     assert.equal(isPrivateIpv4('127.0.0.1'), false)
     assert.equal(isPrivateIpv4('172.32.0.1'), false)
     assert.equal(isPrivateIpv4('not-an-ip'), false)
+  })
+})
+
+describe('isLanAccessLevel', () => {
+  it('accepts every ranked level including admin', () => {
+    for (const level of ['generation', 'gallery', 'control', 'admin']) {
+      assert.equal(isLanAccessLevel(level), true, level)
+    }
+  })
+
+  it('rejects unknown and malformed level values', () => {
+    for (const value of ['root', 'ADMIN', 'admin ', '', null, undefined, 42]) {
+      assert.equal(isLanAccessLevel(value), false, String(value))
+    }
+  })
+})
+
+describe('resolveLanAccessLevelForTransport', () => {
+  it('keeps every requested level on HTTPS, including admin', () => {
+    for (const level of ['generation', 'gallery', 'control', 'admin'] as const) {
+      assert.equal(resolveLanAccessLevelForTransport('https', level), level)
+    }
+  })
+
+  it('fails startup instead of downgrading admin on plain HTTP', () => {
+    assert.throws(
+      () => resolveLanAccessLevelForTransport('http', 'admin'),
+      /admin requires the HTTPS transport/
+    )
+  })
+
+  it('keeps the legacy silent generation downgrade for lower levels on HTTP', () => {
+    for (const level of ['generation', 'gallery', 'control'] as const) {
+      assert.equal(resolveLanAccessLevelForTransport('http', level), 'generation')
+    }
   })
 })
 

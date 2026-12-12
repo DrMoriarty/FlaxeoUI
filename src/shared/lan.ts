@@ -1,4 +1,4 @@
-import type { LanAccessLevel } from './lanPolicy'
+import { LAN_ACCESS_LEVELS, type LanAccessLevel } from './lanPolicy'
 
 export type { LanAccessLevel } from './lanPolicy'
 
@@ -47,7 +47,25 @@ export function isLanTransport(value: unknown): value is LanTransport {
 }
 
 export function isLanAccessLevel(value: unknown): value is LanAccessLevel {
-  return value === 'generation' || value === 'gallery' || value === 'control'
+  return (LAN_ACCESS_LEVELS as readonly unknown[]).includes(value)
+}
+
+/**
+ * Resolve the access level a LAN listener may actually run with for a given
+ * transport. Elevated levels are HTTPS-only: the `admin` level over plain
+ * HTTP is a hard startup error (never a silent downgrade), while lower
+ * levels keep the legacy behaviour of dropping to `generation` on HTTP.
+ */
+export function resolveLanAccessLevelForTransport(
+  transport: LanTransport,
+  requested: LanAccessLevel
+): LanAccessLevel {
+  if (transport === 'http') {
+    if (requested === 'admin')
+      throw new Error('LAN access level admin requires the HTTPS transport')
+    return 'generation'
+  }
+  return requested
 }
 
 export function isPrivateIpv4(address: string): boolean {

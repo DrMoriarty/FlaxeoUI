@@ -1,4 +1,9 @@
-export const LAN_ACCESS_LEVELS = Object.freeze(['generation', 'gallery', 'control'] as const)
+export const LAN_ACCESS_LEVELS = Object.freeze([
+  'generation',
+  'gallery',
+  'control',
+  'admin'
+] as const)
 
 export type LanAccessLevel = (typeof LAN_ACCESS_LEVELS)[number]
 export type LanEndpointClass = 'public' | LanAccessLevel
@@ -68,7 +73,8 @@ const STATIC_ENDPOINTS = new Map<string, LanEndpointClass>([
 const ACCESS_RANK: Readonly<Record<LanAccessLevel, number>> = {
   generation: 0,
   gallery: 1,
-  control: 2
+  control: 2,
+  admin: 3
 }
 
 export function lanAccessIncludes(
