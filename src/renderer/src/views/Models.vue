@@ -185,8 +185,13 @@ async function downloadPack(pack: HubModel, files: HubFile[]): Promise<void> {
     toast.info('Everything is already installed')
     return
   }
-  toast.info(`Downloading ${files.length} file${files.length > 1 ? 's' : ''} for ${pack.name}`)
-  const result = await downloads.downloadFiles(files.map(variants.effective))
+  const targets = files.map(variants.effective).filter((f) => !downloads.isQueued(f))
+  if (!targets.length) {
+    toast.info('Already in the download queue')
+    return
+  }
+  toast.info(`Downloading ${targets.length} file${targets.length > 1 ? 's' : ''} for ${pack.name}`)
+  const result = await downloads.downloadFiles(targets)
   if (result.failed)
     toast.error(
       `${result.failed} download${result.failed > 1 ? 's' : ''} failed — see the file list`
@@ -775,8 +780,7 @@ onActivated(() => {
               <button
                 v-if="missingFiles(pack, true).length && canAdmin"
                 type="button"
-                :disabled="downloads.busy.value"
-                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-3 text-xs font-medium text-background disabled:opacity-40"
+                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-3 text-xs font-medium text-background"
                 @click="downloadPack(pack, missingFiles(pack, true))"
               >
                 <Download class="size-3.5" />
@@ -863,7 +867,6 @@ onActivated(() => {
                   type="button"
                   class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   :aria-label="`Download ${file.label}`"
-                  :disabled="downloads.busy.value"
                   @click="downloadPack(pack, [file])"
                 >
                   <Download class="size-3.5" />
@@ -1025,11 +1028,7 @@ onActivated(() => {
         <button
           type="submit"
           :disabled="
-            !urlForm.url.trim() ||
-            !urlForm.filename.trim() ||
-            !!urlError ||
-            downloads.busy.value ||
-            !canAdmin
+            !urlForm.url.trim() || !urlForm.filename.trim() || !!urlError || !canAdmin
           "
           class="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-medium text-background disabled:opacity-40"
         >
