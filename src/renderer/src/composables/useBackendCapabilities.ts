@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { apiGet } from '@/services/api'
 import { useRemoteSession } from '@/composables/useRemoteSession'
+import { useConfigStore } from '@/stores/config'
 
 export interface BackendProbeSlice {
   present?: boolean
@@ -95,6 +96,24 @@ export function useBackendCapabilities() {
     return null
   })
 
+  /**
+   * resetUnsupportedStreamLayers() - Clear a persisted --stream-layers opt-in the
+   * active backend cannot honor. The Low-VRAM profile / SetupWizard hard-set
+   * streamLayers=true and the settings checkbox is disabled when the probe finds
+   * no --stream-layers flag, so the stale `true` used to be unremovable and every
+   * generation failed with "Backend rejected an option". Runs once per probe
+   * (cached probe = single reset, not a loop); only trusts a non-empty flag list
+   * (a failed/empty probe proves nothing).
+   */
+  function resetUnsupportedStreamLayers(): void {
+    if (capabilities.value.flags.length === 0) return
+    if (hasFlag('--stream-layers')) return
+    const configStore = useConfigStore()
+    if (configStore.config.streamLayers) {
+      configStore.updateConfig({ streamLayers: false })
+    }
+  }
+
   async function fetchCapabilities(force = false): Promise<BackendCapabilities> {
     if (!canAdmin.value) return capabilities.value
     if (isProbing.value) return capabilities.value
@@ -112,6 +131,7 @@ export function useBackendCapabilities() {
         cli: data.cli,
         server: data.server
       }
+      resetUnsupportedStreamLayers()
     } catch (e) {
       capabilities.value = {
         probed: true,
