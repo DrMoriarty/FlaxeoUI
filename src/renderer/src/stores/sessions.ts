@@ -110,11 +110,15 @@ export const useSessionsStore = defineStore('sessions', () => {
     void refreshList()
   }
 
-  async function rename(name: string): Promise<void> {
-    const session = active.value
-    if (!session) return
-    session.title = name.trim().slice(0, 120)
-    await apiPost(`/api/sessions/${session.id}`, { title: session.title })
+  /**
+   * Rename a session by id — never through the active session: a failed open must not
+   * retarget the rename. The local title changes only after the server confirms.
+   */
+  async function rename(id: string, name: string): Promise<void> {
+    const title = name.trim().slice(0, 120)
+    if (!title) throw new Error('Enter a session name')
+    const session = (await apiPost<{ session: Session }>(`/api/sessions/${id}`, { title })).session
+    if (active.value?.id === id) active.value.title = session.title
     await refreshList()
   }
 

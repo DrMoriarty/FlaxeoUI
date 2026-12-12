@@ -23,7 +23,9 @@ import { storeUploadedImages } from '../imageOps'
 const MAX_UPLOAD_IMAGES = 16
 
 function sendError(res: Response, error: unknown, status = 400): void {
-  res.status(status).json({ message: errorMessage(error) || 'Request failed' })
+  const errorStatus = (error as { status?: unknown } | null)?.status
+  const code = typeof errorStatus === 'number' ? errorStatus : status
+  res.status(code).json({ message: errorMessage(error) || 'Request failed' })
 }
 
 function idParam(value: unknown): string {
@@ -109,11 +111,15 @@ export function registerLibraryRoutes(app: Express, ctx: AppContext): void {
     }
   })
 
-  /** Rename (creates the session when it does not exist yet). */
+  /**
+   * Rename. Refuses when the session file is missing (404 — nothing to rename) or
+   * unreadable (409 CorruptItemError — never replace it with an empty session).
+   */
   app.post('/api/sessions/:id', (req, res) => {
     try {
       const id = idParam(req.params.id)
-      const session = readItem(ctx, 'sessions', id) || emptySession(id)
+      const session = readItem(ctx, 'sessions', id)
+      if (!session) return res.status(404).json({ message: 'Session not found' })
       session.title = cleanText((req.body as JsonObject)?.title, 120).trim()
       res.json({ session: saveItem(ctx, 'sessions', session, requestOwner(ctx, res)) })
     } catch (error) {
@@ -128,6 +134,11 @@ export function registerLibraryRoutes(app: Express, ctx: AppContext): void {
   app.post('/api/sessions/:id/rows', (req, res) => {
     try {
       const id = idParam(req.params.id)
+      /**
+       * No file yet: the first row of a brand-new session creates it. A file that exists
+       * but cannot be read fails the request (CorruptItemError) instead of resetting the
+       * session to empty.
+       */
       const session = readItem(ctx, 'sessions', id) || emptySession(id)
       const probe = sanitizeSession({ ...emptySession(id), rows: [(req.body as JsonObject)?.row] })
       const row = probe?.rows[0]

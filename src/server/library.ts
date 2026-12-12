@@ -29,6 +29,19 @@ type ItemOf<C extends Collection> = C extends 'workflows'
 
 const MAX_LIBRARY_FILE_BYTES = 8 * 1024 * 1024
 
+/**
+ * An item file exists on disk but cannot be read (corrupt JSON, oversize, wrong shape).
+ * The data is not lost, just unreadable — callers must fail the request instead of
+ * overwriting the file with a fresh item.
+ */
+export class CorruptItemError extends Error {
+  readonly status = 409
+  constructor(collection: Collection, id: string, options?: ErrorOptions) {
+    super(`Saved ${collection} item "${id}" is corrupt and was not modified`, options)
+    this.name = 'CorruptItemError'
+  }
+}
+
 export function isCollection(value: unknown): value is Collection {
   return value === 'workflows' || value === 'style-kits' || value === 'sessions'
 }
@@ -51,8 +64,38 @@ function sanitize<C extends Collection>(collection: C, raw: unknown): ItemOf<C> 
 
 function readJson(file: string): unknown {
   const stat = fs.statSync(file)
-  if (!stat.isFile() || stat.size > MAX_LIBRARY_FILE_BYTES) return null
+  if (!stat.isFile()) throw new Error(`${file} is not a regular file`)
+  if (stat.size > MAX_LIBRARY_FILE_BYTES) throw new Error(`${file} is too large to read`)
   return JSON.parse(fs.readFileSync(file, 'utf8'))
+}
+
+/** Keep the unreadable file for inspection, but out of the way of the id. */
+function archiveCorrupt(file: string): void {
+  if (!fs.existsSync(file)) return
+  const corrupt = `${file}.corrupt`
+  if (fs.existsSync(corrupt)) return
+  try {
+    fs.renameSync(file, corrupt)
+  } catch {
+    /* keep the original in place; the caller still refuses to overwrite */
+  }
+}
+
+function readItemFile(ctx: AppContext, collection: Collection, id: string): ItemOf<Collection> {
+  const file = path.join(collectionDir(ctx, collection), `${id}.json`)
+  let raw: unknown
+  try {
+    raw = readJson(file)
+  } catch (error) {
+    archiveCorrupt(file)
+    throw new CorruptItemError(collection, id, { cause: error })
+  }
+  const item = sanitize(collection, raw)
+  if (!item || item.id !== id) {
+    archiveCorrupt(file)
+    throw new CorruptItemError(collection, id)
+  }
+  return item
 }
 
 function writeJsonAtomic(file: string, value: unknown): void {
@@ -84,12 +127,10 @@ export function readItem<C extends Collection>(
 ): ItemOf<C> | null {
   if (!isLibraryId(id)) return null
   const file = path.join(collectionDir(ctx, collection), `${id}.json`)
+  /** No file: the item simply does not exist (callers may create it). */
   if (!fs.existsSync(file)) return null
-  try {
-    return sanitize(collection, readJson(file))
-  } catch {
-    return null
-  }
+  /** A file we cannot read must never be silently replaced by a fresh item. */
+  return readItemFile(ctx, collection, id) as ItemOf<C>
 }
 
 export function saveItem<C extends Collection>(

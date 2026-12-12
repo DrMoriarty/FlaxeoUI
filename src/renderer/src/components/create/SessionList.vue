@@ -31,8 +31,15 @@ async function commitRename(): Promise<void> {
   const id = renaming.value
   renaming.value = ''
   if (!id) return
-  if (sessions.activeId !== id) await sessions.open(id)
-  await sessions.rename(draftName.value)
+  const name = draftName.value.trim()
+  const original = sessions.summaries.find((s) => s.id === id)?.title || ''
+  // Unchanged or empty name: blur/Esc is a cancel, send nothing.
+  if (!name || name === original) return
+  try {
+    await sessions.rename(id, name)
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Could not rename the session')
+  }
 }
 
 async function remove(summary: SessionSummary): Promise<void> {
