@@ -55,34 +55,37 @@ export function planCliImageOutput(
   }
 }
 
+/** Basenames in dir matching a `%03d`/`%d` CLI output pattern, ordered by index. */
+function matchOutputPattern(dir: string, base: string): string[] {
+  if (!fs.existsSync(dir)) return []
+  const patternSource = base
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/%0(\d+)d/g, '\\d{$1}')
+    .replace(/%d/g, '\\d+')
+  const re = new RegExp(`^${patternSource}$`)
+  const found: { idx: number; name: string }[] = []
+
+  for (const name of fs.readdirSync(dir)) {
+    if (!re.test(name)) continue
+    const full = path.join(dir, name)
+    try {
+      if (!fs.statSync(full).isFile()) continue
+    } catch {
+      continue
+    }
+    const nums = name.match(/\d+/g)
+    const idx = nums ? parseInt(nums[nums.length - 1], 10) : 0
+    found.push({ idx: Number.isFinite(idx) ? idx : 0, name })
+  }
+  found.sort((a, b) => a.idx - b.idx)
+  return found.map((f) => f.name)
+}
+
 function collectOutputBasenames(outputPath: string, batchCount: number): string[] {
   const dir = path.dirname(outputPath)
   const base = path.basename(outputPath)
 
-  if (base.includes('%')) {
-    if (!fs.existsSync(dir)) return []
-    const patternSource = base
-      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replace(/%0(\d+)d/g, '\\d{$1}')
-      .replace(/%d/g, '\\d+')
-    const re = new RegExp(`^${patternSource}$`)
-    const found: { idx: number; name: string }[] = []
-
-    for (const name of fs.readdirSync(dir)) {
-      if (!re.test(name)) continue
-      const full = path.join(dir, name)
-      try {
-        if (!fs.statSync(full).isFile()) continue
-      } catch {
-        continue
-      }
-      const nums = name.match(/\d+/g)
-      const idx = nums ? parseInt(nums[nums.length - 1], 10) : 0
-      found.push({ idx: Number.isFinite(idx) ? idx : 0, name })
-    }
-    found.sort((a, b) => a.idx - b.idx)
-    return found.map((f) => f.name)
-  }
+  if (base.includes('%')) return matchOutputPattern(dir, base)
 
   const names: string[] = []
   if (fs.existsSync(outputPath)) names.push(base)
@@ -207,6 +210,120 @@ export async function publishCliImageOutputs(
 
   removeDirSafe(stageDir)
   return published
+}
+
+/**
+ * Publish a single finished CLI output (during a batch run) and return its public
+ * basename. Direct PNG writes need no work; staged writes get the AVIF publish
+ * treatment for just this file.
+ */
+export async function publishOneCliOutput(
+  ctx: AppContext,
+  plan: CliImageOutputPlan,
+  name: string
+): Promise<string | null> {
+  const sourcePath = path.join(plan.stageDir ?? path.dirname(plan.cliOutputPath), name)
+  if (!fs.existsSync(sourcePath)) return null
+
+  if (!plan.stageDir) return name
+
+  const stem = path.basename(name, path.extname(name))
+  const avifName = `${stem}.avif`
+  const ok = await encodeFileToAvif(sourcePath, path.join(ctx.paths.outputDir, avifName))
+  if (ok) {
+    try {
+      fs.unlinkSync(sourcePath)
+    } catch {
+      /* ignore */
+    }
+    return avifName
+  }
+
+  // Fallback: promote the PNG into Image output
+  const pngName = `${stem}.png`
+  const pngDest = path.join(ctx.paths.outputDir, pngName)
+  try {
+    fs.renameSync(sourcePath, pngDest)
+    return pngName
+  } catch {
+    try {
+      fs.copyFileSync(sourcePath, pngDest)
+      fs.unlinkSync(sourcePath)
+      return pngName
+    } catch (error) {
+      console.warn('[outputCompress] failed to promote PNG fallback:', error)
+      return null
+    }
+  }
+}
+
+/**
+ * While a batch CLI run writes `%03d`-patterned outputs one by one, report each
+ * finished image as soon as it is fully written. A file counts as finished when
+ * its size is stable across two polls (PNG is written incrementally).
+ * Returns a stop function — awaits in-flight publishes so the caller's final
+ * publish never races one; safe to call more than once.
+ */
+export function watchCliImageOutputs(
+  ctx: AppContext,
+  plan: CliImageOutputPlan,
+  onPublished: (names: string[]) => void
+): () => Promise<void> {
+  const dir = path.dirname(plan.cliOutputPath)
+  const base = path.basename(plan.cliOutputPath)
+  // Only sequence patterns (batch / layered runs) finish one file at a time
+  if (!base.includes('%')) return async () => {}
+
+  const seen = new Set<string>()
+  const sizes = new Map<string, number>()
+  const inFlight = new Set<Promise<unknown>>()
+  let stopped = false
+  let timer: ReturnType<typeof setInterval> | null = null
+
+  const stop = async (): Promise<void> => {
+    stopped = true
+    if (timer != null) {
+      clearInterval(timer)
+      timer = null
+    }
+    await Promise.allSettled([...inFlight])
+  }
+
+  timer = setInterval(() => {
+    if (stopped) return
+    let names: string[]
+    try {
+      names = matchOutputPattern(dir, base)
+    } catch {
+      return
+    }
+    for (const name of names) {
+      if (seen.has(name)) continue
+      let size = 0
+      try {
+        size = fs.statSync(path.join(dir, name)).size
+      } catch {
+        continue
+      }
+      if (size === 0) continue
+      const last = sizes.get(name)
+      if (last === undefined || last !== size) {
+        sizes.set(name, size)
+        continue
+      }
+      seen.add(name)
+      sizes.delete(name)
+      const publish = publishOneCliOutput(ctx, plan, name)
+        .then((published) => {
+          if (published) onPublished([published])
+        })
+        .catch((error) => console.warn('[outputCompress] batch publish failed:', error))
+      inFlight.add(publish)
+      void publish.finally(() => inFlight.delete(publish))
+    }
+  }, 500)
+
+  return stop
 }
 
 /**

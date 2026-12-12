@@ -53,6 +53,7 @@ import { runOnLoadedModel, stopLoadedModel } from '../loadedModel'
 import {
   planCliImageOutput,
   publishCliImageOutputs,
+  watchCliImageOutputs,
   type CliImageOutputPlan
 } from '../outputCompress'
 
@@ -164,7 +165,8 @@ async function runCli(
   args: string[],
   label: string,
   stage?: StageInfo,
-  owner?: string
+  owner?: string,
+  batchTotal = 1
 ): Promise<{ cancelled: boolean }> {
   if (ctx.state.cliProcess) {
     throw new Error('GENERATION_BUSY: Another generation is already running')
@@ -186,7 +188,9 @@ async function runCli(
     stageCurrent: stage?.current,
     stageTotal: stage?.total,
     stageLabel: stage?.label,
-    owner
+    owner,
+    batchIndex: 0,
+    batchTotal
   })
   ctx.state.progress = {
     current: 0,
@@ -200,7 +204,9 @@ async function runCli(
     stageCurrent: stage?.current,
     stageTotal: stage?.total,
     stageLabel: stage?.label,
-    owner
+    owner,
+    batchIndex: 0,
+    batchTotal
   }
 
   const cliPath = getSdCliPath(ctx)
@@ -212,6 +218,11 @@ async function runCli(
   // sd-cli answers a bad flag with its full usage block, which pushes the actual
   // error out of the 24-line tail below — so keep the first one we see.
   let firstErrorLine = ''
+
+  // sd-cli restarts the step counter for every image of a batch; track which one
+  // is running so the UI can show one progress bar per image, not all at once.
+  let lastStep = -1
+  let batchIndex = 0
 
   const onChunk = (data: Buffer): void => {
     const text = data.toString()
@@ -234,7 +245,9 @@ async function runCli(
         if (phase !== 'sampling' && phase !== 'decoding' && phase !== 'saving') {
           phase = 'sampling'
         }
-        updateProgress(ctx, parsed, label, startedAt, phase, stage)
+        if (lastStep >= 0 && parsed.current < lastStep) batchIndex++
+        lastStep = parsed.current
+        updateProgress(ctx, parsed, label, startedAt, phase, stage, batchIndex, batchTotal)
       }
     }
   }
@@ -284,7 +297,9 @@ function emitPhase(
     stageCurrent: stage?.current,
     stageTotal: stage?.total,
     stageLabel: stage?.label,
-    owner: prev?.owner
+    owner: prev?.owner,
+    batchIndex: prev?.batchIndex ?? 0,
+    batchTotal: prev?.batchTotal ?? 1
   }
   ctx.state.progress = p
   ctx.state.progressBus.emit('progress', p)
@@ -296,7 +311,9 @@ function updateProgress(
   label: string,
   startedAt: number,
   phase: GenerationPhase = 'sampling',
-  stage?: StageInfo
+  stage?: StageInfo,
+  batchIndex = 0,
+  batchTotal = 1
 ): void {
   const owner = ctx.state.progress?.owner
   const p = {
@@ -311,7 +328,9 @@ function updateProgress(
     stageCurrent: stage?.current,
     stageTotal: stage?.total,
     stageLabel: stage?.label,
-    owner
+    owner,
+    batchIndex,
+    batchTotal
   }
   ctx.state.progress = p
   ctx.state.progressBus.emit('progress', p)
@@ -984,16 +1003,32 @@ export async function runImageJob(
     ? watchPreviewFile(ctx, ctx.state.previewTempFile)
     : null
 
+  // Batch runs write one image at a time — surface each finished image to the
+  // feed while the rest of the batch is still sampling.
+  const incrementalNames: string[] = []
+  const stopBatchWatch =
+    outputs > 1
+      ? watchCliImageOutputs(ctx, imagePlan, (names) => {
+          incrementalNames.push(...names)
+          ctx.state.progressBus.emit('image', { filenames: names })
+        })
+      : null
+
   try {
-    const result = await runCli(ctx, args, opts.label, opts.stage, jobOwner(ctx))
+    const result = await runCli(ctx, args, opts.label, opts.stage, jobOwner(ctx), outputs)
+    if (stopBatchWatch) await stopBatchWatch()
     if (result.cancelled) {
       removeStage(imagePlan)
       return { cancelled: true, filenames: [] }
     }
-    const filenames = await publishCliImageOutputs(ctx, imagePlan, outputs)
+    const published = await publishCliImageOutputs(ctx, imagePlan, outputs)
+    // PNG mode leaves files in outputDir, so the final publish re-lists what the
+    // batch watcher already reported — merge order-preserving and idempotent.
+    const filenames = [...new Set([...incrementalNames, ...published])]
     if (!filenames.length) throw new Error('Generation failed - no output file')
     return { cancelled: false, filenames }
   } catch (error) {
+    if (stopBatchWatch) await stopBatchWatch()
     removeStage(imagePlan)
     throw error
   } finally {

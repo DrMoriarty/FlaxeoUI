@@ -25,6 +25,10 @@ const props = defineProps<{
   previewImage: string | null
   progressLabel: string
   progressPercent: number
+  /** 0-based index of the image being generated inside the running batch */
+  progressImageIndex: number
+  /** Batch images that already finished while the run is still going */
+  pendingOutputs: string[]
 }>()
 
 const emit = defineEmits<{
@@ -52,8 +56,23 @@ const meta = computed(() => {
   return parts.filter(Boolean).join(' · ')
 })
 
-const placeholders = computed(() =>
-  props.row.status === 'running' ? Math.max(1, props.row.mode === 'video' ? 1 : props.row.count) : 0
+/** Final outputs plus batch images that finished mid-run (never double-counted). */
+const shownOutputs = computed(() => {
+  const extras = props.live
+    ? props.pendingOutputs.filter((file) => !props.row.outputs.includes(file))
+    : []
+  return [...props.row.outputs, ...extras]
+})
+
+const placeholders = computed(() => {
+  if (props.row.status !== 'running') return 0
+  const count = Math.max(1, props.row.mode === 'video' ? 1 : props.row.count)
+  return Math.max(0, count - shownOutputs.value.length)
+})
+
+/** 1-based position among the placeholders of the image generating right now. */
+const activePlaceholder = computed(() =>
+  props.live ? props.progressImageIndex - shownOutputs.value.length + 1 : 0
 )
 
 function onDragStart(event: DragEvent, file: string): void {
@@ -139,7 +158,7 @@ function onDragStart(event: DragEvent, file: string): void {
       class="mt-3 -mx-12 flex gap-2 overflow-x-auto px-12 pb-1"
     >
       <div
-        v-for="(file, index) in row.outputs"
+        v-for="(file, index) in shownOutputs"
         :key="file"
         class="group/tile relative h-56 shrink-0 rounded-lg bg-muted hover:z-10 focus-within:z-10 sm:h-64"
         draggable="true"
@@ -159,7 +178,7 @@ function onDragStart(event: DragEvent, file: string): void {
           type="button"
           class="block h-full"
           :aria-label="`Open result ${index + 1}`"
-          @click="emit('view', row.outputs, index)"
+          @click="emit('view', shownOutputs, index)"
         >
           <img
             :src="getOutputUrl(file)"
@@ -180,7 +199,7 @@ function onDragStart(event: DragEvent, file: string): void {
                 type="button"
                 class="aui-icon-button inline-flex size-8 items-center justify-center rounded-md hover:bg-accent"
                 aria-label="View"
-                @click="emit('view', row.outputs, index)"
+                @click="emit('view', shownOutputs, index)"
               >
                 <Expand class="size-4" />
               </button>
@@ -246,7 +265,7 @@ function onDragStart(event: DragEvent, file: string): void {
         :style="{ aspectRatio: `${row.width || 1} / ${row.height || 1}` }"
       >
         <img
-          v-if="live && previewImage && n === 1"
+          v-if="live && previewImage && n === activePlaceholder"
           :src="previewImage"
           alt="Live preview"
           class="absolute inset-0 size-full object-cover"
@@ -254,9 +273,9 @@ function onDragStart(event: DragEvent, file: string): void {
         <div v-else class="absolute inset-0 animate-pulse bg-accent" />
         <div class="relative w-full p-2.5">
           <p class="text-xs tabular-nums text-muted-foreground">
-            {{ live ? progressLabel || 'Starting…' : 'Waiting in queue' }}
+            {{ n === activePlaceholder ? progressLabel || 'Starting…' : 'Waiting in queue' }}
           </p>
-          <div v-if="live" class="mt-1.5 h-0.5 overflow-hidden rounded-full bg-border">
+          <div v-if="n === activePlaceholder" class="mt-1.5 h-0.5 overflow-hidden rounded-full bg-border">
             <div
               class="h-full bg-brand transition-[width] duration-300"
               :style="{ width: `${progressPercent}%` }"

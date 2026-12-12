@@ -139,8 +139,15 @@ const rows = computed(() => sessions.active?.rows || [])
 const busy = computed(() => !!queue.current.value || queue.pendingCount.value > 0)
 const progressLabel = computed(() => {
   const p = job.progress
-  if (p.hasSteps.value) return `Step ${p.current.value} of ${p.total.value}`
-  return p.phaseLabel.value || ''
+  const parts: string[] = []
+  if (p.batchTotal.value > 1) {
+    parts.push(
+      `Image ${Math.min(p.batchIndex.value + 1, p.batchTotal.value)} of ${p.batchTotal.value}`
+    )
+  }
+  if (p.hasSteps.value) parts.push(`Step ${p.current.value} of ${p.total.value}`)
+  else parts.push(p.phaseLabel.value || '')
+  return parts.filter(Boolean).join(' · ')
 })
 
 const emptyReason = computed(() => {
@@ -503,6 +510,8 @@ onUnmounted(() => {
             :preview-image="job.previewImage.value"
             :progress-label="progressLabel"
             :progress-percent="job.progress.percent.value"
+            :progress-image-index="job.progress.batchIndex.value"
+            :pending-outputs="job.progress.publishedFiles.value"
             @view="(files, index) => (viewer = { files, index })"
             @edit="startEdit"
             @animate="animate"

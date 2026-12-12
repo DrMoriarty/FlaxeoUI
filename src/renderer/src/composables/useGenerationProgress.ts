@@ -30,6 +30,12 @@ const hasSteps = ref(false)
 const stageCurrent = ref(0)
 const stageTotal = ref(0)
 const stageLabel = ref('')
+/** 0-based index of the image being generated inside a multi-image batch */
+const batchIndex = ref(0)
+/** Number of images in the running batch (1 for single-image jobs) */
+const batchTotal = ref(1)
+/** Output filenames of the running batch that already finished (may be partial) */
+const publishedFiles = ref<string[]>([])
 
 let eventSource: EventSource | null = null
 let startedAtMs = 0
@@ -96,6 +102,10 @@ function applyPayload(data: Record<string, unknown>): void {
   if (typeof data.stageCurrent === 'number') stageCurrent.value = data.stageCurrent
   if (typeof data.stageTotal === 'number') stageTotal.value = data.stageTotal
   if (typeof data.stageLabel === 'string') stageLabel.value = data.stageLabel
+  if (typeof data.batchIndex === 'number') batchIndex.value = data.batchIndex
+  if (typeof data.batchTotal === 'number' && data.batchTotal > 0) {
+    batchTotal.value = data.batchTotal
+  }
   if (typeof data.startedAt === 'number' && data.startedAt > 0) {
     startedAtMs = data.startedAt
     ensureTick()
@@ -136,6 +146,9 @@ function reset(): void {
   stageCurrent.value = 0
   stageTotal.value = 0
   stageLabel.value = ''
+  batchIndex.value = 0
+  batchTotal.value = 1
+  publishedFiles.value = []
   startedAtMs = 0
 }
 
@@ -193,6 +206,18 @@ function start(): void {
       }
     })
 
+    eventSource.addEventListener('image', (e) => {
+      try {
+        const data = JSON.parse(e.data)
+        const names: string[] = Array.isArray(data.filenames)
+          ? data.filenames.filter((n: unknown): n is string => typeof n === 'string' && !!n)
+          : []
+        if (names.length) publishedFiles.value = [...publishedFiles.value, ...names]
+      } catch {
+        /* ignore */
+      }
+    })
+
     eventSource.addEventListener('end', () => {
       isActive.value = false
       stopTick()
@@ -242,6 +267,9 @@ export function useGenerationProgress() {
     stageCurrent,
     stageTotal,
     stageLabel,
+    batchIndex,
+    batchTotal,
+    publishedFiles,
     percent,
     start,
     stop

@@ -302,10 +302,14 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
     const onEnd = (): void => {
       send('end', {})
     }
+    const onImage = (data: unknown): void => {
+      send('image', data)
+    }
 
     ctx.state.progressBus.on('progress', onProgress)
     ctx.state.progressBus.on('start', onStart)
     ctx.state.progressBus.on('end', onEnd)
+    ctx.state.progressBus.on('image', onImage)
 
     const keepAlive = setInterval(() => {
       res.write(': ping\n\n')
@@ -316,6 +320,7 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
       ctx.state.progressBus.removeListener('progress', onProgress)
       ctx.state.progressBus.removeListener('start', onStart)
       ctx.state.progressBus.removeListener('end', onEnd)
+      ctx.state.progressBus.removeListener('image', onImage)
     })
   })
 }

@@ -32,6 +32,10 @@ export interface ProgressInfo {
   stageLabel?: string
   /** Team member who started the running job (desktop name or LAN device name) */
   owner?: string
+  /** 0-based index of the image being generated inside a multi-image batch */
+  batchIndex?: number
+  /** Number of images in the running batch (1 for single-image jobs) */
+  batchTotal?: number
 }
 
 export interface BackendConfig {
