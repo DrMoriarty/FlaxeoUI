@@ -11,10 +11,9 @@ import { dirname, isAbsolute, join } from 'path'
 import { fork, ChildProcess } from 'child_process'
 import http from 'http'
 import os from 'os'
-import { createPrivateKey, randomBytes, X509Certificate } from 'crypto'
+import { randomBytes } from 'crypto'
 import { pathToFileURL } from 'url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import { generate } from 'selfsigned'
 import icon from '../../resources/icon.png?asset'
 import * as fs from 'fs'
 import {
@@ -38,6 +37,7 @@ import {
   type LanTransport
 } from '../shared/lan'
 import type { ServerStatusEvent } from '../shared/connection'
+import { ensureLanCertificate } from '../server/lanCertificate'
 
 // Fix Linux SUID sandbox helper issue (chrome-sandbox permissions)
 // This is a no-op on Windows/macOS, so it stays cross-platform safe
@@ -188,94 +188,13 @@ function getLanInterfaces(): LanInterface[] {
     .sort((a, b) => a.name.localeCompare(b.name) || a.address.localeCompare(b.address))
 }
 
-interface LanCertificate {
-  keyPath: string
-  certPath: string
-  caCertPath: string
-  fingerprint: string
-}
-
-async function ensureLanCertificate(address: string): Promise<LanCertificate> {
-  const securityDir = join(app.getPath('userData'), 'lan-security')
-  const suffix = address.replace(/[^a-zA-Z0-9.-]/g, '_')
-  const caKeyPath = join(securityDir, 'flaxeo-local-ca.key.pem')
-  const caCertPath = join(securityDir, 'flaxeo-local-ca.cert.pem')
-  const keyPath = join(securityDir, `lan-v2-${suffix}.key.pem`)
-  const certPath = join(securityDir, `lan-v2-${suffix}.cert.pem`)
-  fs.mkdirSync(securityDir, { recursive: true, mode: 0o700 })
-
-  let regenerateAuthority = !fs.existsSync(caKeyPath) || !fs.existsSync(caCertPath)
-  if (!regenerateAuthority) {
-    try {
-      const authority = new X509Certificate(fs.readFileSync(caCertPath))
-      regenerateAuthority =
-        !authority.ca ||
-        Date.parse(authority.validTo) <= Date.now() + 24 * 60 * 60 * 1000 ||
-        !authority.checkPrivateKey(createPrivateKey(fs.readFileSync(caKeyPath)))
-    } catch {
-      regenerateAuthority = true
-    }
-  }
-
-  if (regenerateAuthority) {
-    const authority = await generate([{ name: 'commonName', value: 'Flaxeo Image Local CA' }], {
-      keyType: 'ec',
-      curve: 'P-256',
-      algorithm: 'sha256',
-      notAfterDate: new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000),
-      extensions: [
-        { name: 'basicConstraints', cA: true, critical: true },
-        { name: 'keyUsage', keyCertSign: true, cRLSign: true, critical: true }
-      ]
-    })
-    fs.writeFileSync(caKeyPath, authority.private, { mode: 0o600 })
-    fs.writeFileSync(caCertPath, authority.cert, { mode: 0o644 })
-  }
-
-  let regenerate = regenerateAuthority || !fs.existsSync(keyPath) || !fs.existsSync(certPath)
-  if (!regenerate) {
-    try {
-      const certificate = new X509Certificate(fs.readFileSync(certPath))
-      const authority = new X509Certificate(fs.readFileSync(caCertPath))
-      regenerate =
-        Date.parse(certificate.validTo) <= Date.now() + 24 * 60 * 60 * 1000 ||
-        certificate.checkIP(address) !== address ||
-        !certificate.verify(authority.publicKey) ||
-        !certificate.checkPrivateKey(createPrivateKey(fs.readFileSync(keyPath)))
-    } catch {
-      regenerate = true
-    }
-  }
-
-  if (regenerate) {
-    const generated = await generate([{ name: 'commonName', value: address }], {
-      keyType: 'ec',
-      curve: 'P-256',
-      algorithm: 'sha256',
-      notAfterDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
-      ca: {
-        key: fs.readFileSync(caKeyPath, 'utf8'),
-        cert: fs.readFileSync(caCertPath, 'utf8')
-      },
-      extensions: [
-        { name: 'basicConstraints', cA: false },
-        { name: 'keyUsage', digitalSignature: true, keyAgreement: true },
-        { name: 'extKeyUsage', serverAuth: true },
-        { name: 'subjectAltName', altNames: [{ type: 7, ip: address }] }
-      ]
-    })
-    fs.writeFileSync(keyPath, generated.private, { mode: 0o600 })
-    fs.writeFileSync(certPath, generated.cert, { mode: 0o644 })
-  }
-
-  try {
-    fs.chmodSync(keyPath, 0o600)
-    fs.chmodSync(caKeyPath, 0o600)
-  } catch {
-    // Windows ACLs are used instead of POSIX modes.
-  }
-  const certificate = new X509Certificate(fs.readFileSync(certPath))
-  return { keyPath, certPath, caCertPath, fingerprint: certificate.fingerprint256 }
+/**
+ * LAN certificate storage lives in Electron's userData directory; the actual
+ * generation/validation logic is shared with the standalone server
+ * (`src/server/lanCertificate.ts`).
+ */
+async function ensureDesktopLanCertificate(address: string) {
+  return ensureLanCertificate(address, join(app.getPath('userData'), 'lan-security'))
 }
 
 function requestServerControl<T>(pathName: string, body?: Record<string, unknown>): Promise<T> {
@@ -366,7 +285,7 @@ async function setLanSharing(
       accessLevel
     }
     if (transport === 'https') {
-      const certificate = await ensureLanCertificate(address)
+      const certificate = await ensureDesktopLanCertificate(address)
       body.keyPath = certificate.keyPath
       body.certPath = certificate.certPath
     }
@@ -392,7 +311,7 @@ async function lanStartupEnvironment(): Promise<NodeJS.ProcessEnv> {
   if (!preferences.enabled || !address || !available.some((item) => item.address === address)) {
     return { FLAXEO_LAN_ENABLED: '0' }
   }
-  const certificate = await ensureLanCertificate(address)
+  const certificate = await ensureDesktopLanCertificate(address)
   return {
     FLAXEO_LAN_ENABLED: '1',
     FLAXEO_LAN_ADDRESS: address,
@@ -817,7 +736,7 @@ ipcMain.handle('export-lan-ca-certificate', async (event) => {
   const status = await getLanSharingStatus()
   const address = status.selectedAddress || status.interfaces[0]?.address
   if (!address) throw new Error('No private LAN interface is available.')
-  const certificate = await ensureLanCertificate(address)
+  const certificate = await ensureDesktopLanCertificate(address)
   const options = {
     title: 'Export Flaxeo trusted certificate',
     defaultPath: 'flaxeo-local-ca.crt',

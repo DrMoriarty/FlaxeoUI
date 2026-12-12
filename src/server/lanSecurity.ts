@@ -4,7 +4,9 @@ import fs from 'fs'
 import http from 'http'
 import https from 'https'
 import { dirname } from 'path'
+import path from 'path'
 import { TLSSocket } from 'tls'
+import os from 'os'
 import type { Express, NextFunction, Request, Response } from 'express'
 import type { AppContext } from './types'
 import { findAvailablePort } from './utils'
@@ -24,6 +26,7 @@ import {
 } from '../shared/lan'
 import { evaluateLanRequest } from '../shared/lanPolicy'
 import { cleanMemberName } from '../shared/library'
+import { ensureLanCertificate } from './lanCertificate'
 import {
   hostMatchesAddress,
   isLoopbackAddress,
@@ -82,6 +85,24 @@ async function resolveLanHostnameAddress(hostname: string): Promise<string> {
     // Fall through to the explicit error below.
   }
   throw new Error(`Cannot resolve LAN hostname '${hostname}' to a private IPv4 address`)
+}
+
+/**
+ * Pick the first private IPv4 interface (sorted like the Electron main
+ * process does) as the LAN bind address. Used by standalone `node server.js`
+ * runs where no `FLAXEO_LAN_ADDRESS` was handed over by the main process.
+ */
+function detectLanAddress(): string | undefined {
+  return Object.entries(os.networkInterfaces())
+    .flatMap(([name, entries]) =>
+      (entries || [])
+        .filter(
+          (entry) => entry.family === 'IPv4' && !entry.internal && isPrivateIpv4(entry.address)
+        )
+        .map((entry) => ({ name, address: entry.address }))
+    )
+    .sort((a, b) => a.name.localeCompare(b.name) || a.address.localeCompare(b.address))
+    .map((entry) => entry.address)[0]
 }
 
 function securityHeaders(response: Response): void {
@@ -248,6 +269,7 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     let bindAddress = config.address
     if (!bindAddress && config.hostname)
       bindAddress = await resolveLanHostnameAddress(config.hostname)
+    if (!bindAddress) bindAddress = detectLanAddress()
     if (!bindAddress) throw new Error('LAN address is not configured')
     if (!isPrivateIpv4(bindAddress))
       throw new Error(`LAN address ${bindAddress} is not a private IPv4`)
@@ -260,9 +282,21 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
     let server: http.Server | https.Server
     let fingerprint: string | null = null
     if (nextTransport === 'https') {
-      if (!config.keyPath || !config.certPath) throw new Error('LAN certificate is missing')
-      const key = fs.readFileSync(config.keyPath)
-      const cert = fs.readFileSync(config.certPath)
+      let keyPath = config.keyPath
+      let certPath = config.certPath
+      if (!keyPath || !certPath) {
+        // Standalone (`node server.js`) runs without the Electron main process,
+        // which normally provisions the certificate: generate it on the fly
+        // under the data root. Explicit env paths keep the existing behaviour.
+        const certificate = await ensureLanCertificate(
+          bindAddress,
+          path.join(ctx.paths.root, 'lan-security')
+        )
+        keyPath = certificate.keyPath
+        certPath = certificate.certPath
+      }
+      const key = fs.readFileSync(keyPath)
+      const cert = fs.readFileSync(certPath)
       server = https.createServer({ key, cert, minVersion: 'TLSv1.2' }, app)
       fingerprint = new X509Certificate(cert).fingerprint256
     } else {
