@@ -98,12 +98,13 @@ export function useBackendCapabilities() {
 
   /**
    * resetUnsupportedStreamLayers() - Clear a persisted --stream-layers opt-in the
-   * active backend cannot honor. The Low-VRAM profile / SetupWizard hard-set
-   * streamLayers=true and the settings checkbox is disabled when the probe finds
-   * no --stream-layers flag, so the stale `true` used to be unremovable and every
-   * generation failed with "Backend rejected an option". Runs once per probe
-   * (cached probe = single reset, not a loop); only trusts a non-empty flag list
-   * (a failed/empty probe proves nothing).
+   * active backend cannot honor. applyLowVramProfile() no longer sets
+   * streamLayers=true without a supporting probe, but older persisted configs
+   * may still carry it, and the settings checkbox is disabled when the probe
+   * finds no --stream-layers flag, so the stale `true` used to be unremovable
+   * and every generation failed with "Backend rejected an option". Runs once
+   * per probe (cached probe = single reset, not a loop); only trusts a
+   * non-empty flag list (a failed/empty probe proves nothing).
    */
   function resetUnsupportedStreamLayers(): void {
     if (capabilities.value.flags.length === 0) return

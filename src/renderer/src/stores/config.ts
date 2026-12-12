@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import type { ImageGenerationParams, ImageParamsReuseMode } from '@/lib/imageParams'
 import { useModels } from '@/composables/useModels'
+import { useBackendCapabilities } from '@/composables/useBackendCapabilities'
 import {
   DEFAULT_MACHINE,
   DEFAULT_RUN,
@@ -444,14 +445,22 @@ export const useConfigStore = defineStore('config', () => {
   /**
    * applyLowVramProfile() - Docs-aligned low VRAM hardware recipe
    * (offload + stream-layers + max-vram -1 + flash attention)
+   *
+   * stream-layers joins the recipe only when the probed backend supports it:
+   * the settings checkbox is disabled when the flag is missing, so a hard-set
+   * `true` used to be unremovable and failed every generation. Pre-probe the
+   * check is optimistic (flag still applied); a probe that later finds the
+   * flag missing clears it via resetUnsupportedStreamLayers().
    */
   function applyLowVramProfile(): void {
-    updateConfig({
+    const { supportsStreamLayers } = useBackendCapabilities()
+    const next: Partial<GenerationConfig> = {
       cpuOffload: true,
-      streamLayers: true,
       maxVram: -1,
       flashAttention: true
-    })
+    }
+    if (supportsStreamLayers.value) next.streamLayers = true
+    updateConfig(next)
   }
 
   /**

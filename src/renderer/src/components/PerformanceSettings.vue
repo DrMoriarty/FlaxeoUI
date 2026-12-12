@@ -3,7 +3,7 @@
  * Machine settings: how this computer runs sd.cpp. Kept out of model setups so
  * workflows and presets shared with a team never carry another machine's GPU layout.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Cpu, Loader2, Zap } from '@/lib/icons'
 import Select from '@/components/ui/Select.vue'
@@ -44,12 +44,23 @@ function useDevice(name: string): void {
 
 function lowVram(): void {
   configStore.applyLowVramProfile()
-  toast.success('Low-VRAM profile applied')
+  toast.success(
+    unsupported('--stream-layers')
+      ? 'Low-VRAM profile applied (stream layers not in this build — skipped)'
+      : 'Low-VRAM profile applied'
+  )
 }
 
 function unsupported(flag: string): boolean {
   return capabilities.value.probed && !hasFlag(flag)
 }
+
+/** The recipe copy drops "stream layers" when this build cannot honor it. */
+const lowVramDescription = computed(() =>
+  unsupported('--stream-layers')
+    ? 'Offload, automatic VRAM budget and flash attention — for 4–8 GB GPUs.'
+    : 'Offload, stream layers, automatic VRAM budget and flash attention — for 4–8 GB GPUs.'
+)
 
 const TOGGLES: Array<{
   key: keyof typeof config.value
@@ -98,7 +109,7 @@ const inputClass =
       <div class="min-w-0 flex-1">
         <p class="text-sm font-medium">Low-VRAM profile</p>
         <p class="text-xs text-muted-foreground">
-          Offload, stream layers, automatic VRAM budget and flash attention — for 4–8 GB GPUs.
+          {{ lowVramDescription }}
         </p>
       </div>
       <button
