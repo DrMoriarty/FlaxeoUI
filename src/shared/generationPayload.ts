@@ -4,6 +4,7 @@
  */
 
 import type { MachineFields, ModelSetupFields, RunFields } from './modelSetup.ts'
+import { resolveVideoOutputFormat } from './sdArgHelpers.ts'
 import { appendLoraPromptTokens } from './promptTokens.ts'
 import { resolveRefImageArgsForConfig } from './refImageArgs.ts'
 import { applyStyleKit, type StyleKit } from './library.ts'
@@ -198,7 +199,7 @@ export function buildGenerationPayload(
     // Video settings live in the setup (frames/fps/high-noise travel with the model).
     params.videoFrames = c.videoFrames
     params.fps = c.videoFps
-    params.videoFormat = c.videoFormat === 'gif' || c.videoFormat === 'webm' ? c.videoFormat : 'mp4'
+    params.videoFormat = resolveVideoOutputFormat({ videoFormat: c.videoFormat })
     if (c.highNoiseDiffusionModel) {
       params.highNoiseSteps = c.highNoiseSteps
       params.highNoiseCfg = c.highNoiseCfg

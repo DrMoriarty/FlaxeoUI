@@ -2,8 +2,11 @@
  * Golden CLI arg vectors for multi-mode fixtures (no GPU / no filesystem model resolution).
  * Locks the pure arg builders used by image / inpaint / video / upscale routes.
  */
-import { describe, it } from 'node:test'
+import { describe, it, after } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {
   addGenerationArgs,
   addHardwareArgs,
@@ -14,6 +17,7 @@ import {
   resolveVideoOutputFormat,
   videoOutputFilename
 } from './sdArgHelpers.ts'
+import { collectOutputFilenames } from './outputFilenames.ts'
 
 function flagValue(args: string[], flag: string): string | undefined {
   const idx = args.indexOf(flag)
@@ -225,14 +229,14 @@ describe('golden: video output format', () => {
     return args
   }
 
-  it('gif format produces a .gif -o path', () => {
+  it('avi format produces a .avi -o path (native sd-cli output)', () => {
     const args = videoArgs({
       prompt: 'a fish',
-      videoFormat: 'gif',
+      videoFormat: 'avi',
       videoFrames: 33,
       fps: 24
     })
-    assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.gif')
+    assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.avi')
   })
 
   it('webm format produces a .webm -o path', () => {
@@ -245,15 +249,78 @@ describe('golden: video output format', () => {
     assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.webm')
   })
 
-  it('missing, unknown or non-gif/webm values stay on the mp4 default', () => {
+  it('webp format produces an animated .webp -o path', () => {
+    const args = videoArgs({
+      prompt: 'a fish',
+      videoFormat: 'webp',
+      videoFrames: 33,
+      fps: 24
+    })
+    assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.webp')
+  })
+
+  it('missing, unknown or sd-cli-unsupported values stay on the mp4 default', () => {
     assert.equal(resolveVideoOutputFormat({}), 'mp4')
     assert.equal(resolveVideoOutputFormat({ videoFormat: '' }), 'mp4')
-    assert.equal(resolveVideoOutputFormat({ videoFormat: 'avi' }), 'mp4')
     assert.equal(resolveVideoOutputFormat({ videoFormat: 42 }), 'mp4')
-    assert.equal(resolveVideoOutputFormat({ video_format: 'gif' }), 'gif')
-    assert.equal(resolveVideoOutputFormat({ videoFormat: ' GIF ' }), 'gif')
-    const args = videoArgs({ prompt: 'a fish' })
+    // sd-cli cannot write gif: given `-o x.gif` it silently saves `x.gif.avi`
+    assert.equal(resolveVideoOutputFormat({ videoFormat: 'gif' }), 'mp4')
+    assert.equal(resolveVideoOutputFormat({ video_format: 'gif' }), 'mp4')
+    assert.equal(resolveVideoOutputFormat({ videoFormat: ' GIF ' }), 'mp4')
+    const args = videoArgs({ prompt: 'a fish', videoFormat: 'gif' })
     assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.mp4')
+  })
+})
+
+describe('golden: collectOutputFilenames (tolerant output search)', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'flaxeo-outputs-'))
+
+  after(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true })
+  })
+
+  function touch(name: string): string {
+    fs.writeFileSync(path.join(tmpRoot, name), 'x')
+    return name
+  }
+
+  it('returns the exact output file when it exists', () => {
+    touch('video_1.mp4')
+    assert.deepEqual(collectOutputFilenames(path.join(tmpRoot, 'video_1.mp4'), 1), ['video_1.mp4'])
+  })
+
+  it('falls back to the sd-cli-appended container suffix: video_1.gif → video_1.gif.avi', () => {
+    touch('video_1.gif.avi')
+    assert.deepEqual(collectOutputFilenames(path.join(tmpRoot, 'video_1.gif'), 1), [
+      'video_1.gif.avi'
+    ])
+  })
+
+  it('prefers the exact file over suffixed siblings and skips directories', () => {
+    touch('video_2.gif.avi')
+    touch('video_2.gif')
+    assert.deepEqual(collectOutputFilenames(path.join(tmpRoot, 'video_2.gif'), 1), ['video_2.gif'])
+    const nested = path.join(tmpRoot, 'video_3.webm')
+    fs.mkdirSync(nested)
+    touch('video_3.webm.avi')
+    assert.deepEqual(collectOutputFilenames(nested, 1), ['video_3.webm.avi'])
+    fs.rmSync(nested, { recursive: true, force: true })
+  })
+
+  it('does not match unrelated files without a suffix separator', () => {
+    touch('video_not_match.gif.avi')
+    assert.deepEqual(collectOutputFilenames(path.join(tmpRoot, 'video_missing.gif'), 1), [])
+  })
+
+  it('still collects legacy _1,_2 siblings for multi-file batches', () => {
+    touch('video_4.png')
+    touch('video_4_1.png')
+    touch('video_4_2.png')
+    assert.deepEqual(collectOutputFilenames(path.join(tmpRoot, 'video_4.png'), 3), [
+      'video_4.png',
+      'video_4_1.png',
+      'video_4_2.png'
+    ])
   })
 })
 

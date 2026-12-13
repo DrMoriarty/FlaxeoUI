@@ -86,8 +86,9 @@ const MODES = [
 
 const VIDEO_FORMATS = [
   { value: 'mp4', label: 'MP4' },
-  { value: 'gif', label: 'GIF' },
-  { value: 'webm', label: 'WEBM' }
+  { value: 'avi', label: 'AVI' },
+  { value: 'webm', label: 'WEBM' },
+  { value: 'webp', label: 'ANIMATED WEBP' }
 ]
 
 interface RoleInfo {
@@ -488,7 +489,7 @@ defineExpose({ focus, reuse, addFiles })
             :model-value="setup.videoFormat || 'mp4'"
             :options="VIDEO_FORMATS"
             size="sm"
-            v-tip="'Output container — MP4 needs FFmpeg, GIF/WEBM do not'"
+            v-tip="'Output container — MP4 needs FFmpeg, AVI/WEBM/WEBP do not'"
             class="!h-7 !w-auto !min-w-18 !border-0 !bg-transparent !px-1"
             @update:model-value="emit('updateSetup', { videoFormat: $event })"
           />

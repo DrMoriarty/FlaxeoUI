@@ -123,7 +123,7 @@ export interface ModelSetupFields {
   videoMode: boolean
   videoFrames: number
   videoFps: number
-  /** Output container for video jobs: mp4 (FFmpeg-muxed), gif, or webm */
+  /** Output container for video jobs: mp4 (FFmpeg-muxed), avi, webm, or animated webp (all native to sd-cli; gif is not supported by sd-cli) */
   videoFormat: string
   temporalTiling: boolean
   highNoiseSteps: number

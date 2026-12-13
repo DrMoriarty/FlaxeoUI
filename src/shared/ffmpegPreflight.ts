@@ -1,6 +1,6 @@
 /**
  * Video-output preflight: sd-cli muxes .mp4 video output through FFmpeg
- * (media_io.cpp) — gif/webm output is written natively and needs no FFmpeg.
+ * (media_io.cpp) — avi/webm/webp output is written natively and needs no FFmpeg.
  * Without an FFmpeg binary in the environment that spawns sd-cli, an mp4
  * job's whole GPU pipeline runs (often minutes) and only the final save
  * fails with "media I/O failed" — all work lost. The server therefore

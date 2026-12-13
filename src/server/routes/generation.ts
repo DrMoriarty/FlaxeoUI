@@ -52,6 +52,7 @@ import { requestOwner } from '../members'
 import { ensureFfmpegAvailable } from '../ffmpeg'
 import { cachedHelp, getCapabilities } from '../capabilitiesCache'
 import { checkArgValues } from '../../shared/sdOptionCatalog'
+import { collectOutputFilenames } from '../../shared/outputFilenames'
 import { runOnLoadedModel, stopLoadedModel } from '../loadedModel'
 import {
   loadSharp,
@@ -398,51 +399,6 @@ function removeTemporaryFiles(
 ): void {
   dirs.forEach(removeDir)
   files.forEach((file) => removeFile(file || undefined))
-}
-
-/**
- * Collect batch outputs for modern sd-cli (master-769+).
- * With `-b N` and `-o dir/name_%03d.png`, files are name_000.png, name_001.png, …
- * Without %d, a single file at outputPath (plus optional legacy _1,_2 siblings).
- */
-function collectOutputFilenames(outputPath: string, batchCount: number): string[] {
-  const dir = path.dirname(outputPath)
-  const base = path.basename(outputPath)
-
-  if (base.includes('%')) {
-    if (!fs.existsSync(dir)) return []
-    const patternSource = base
-      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replace(/%0(\d+)d/g, '\\d{$1}')
-      .replace(/%d/g, '\\d+')
-    const re = new RegExp(`^${patternSource}$`)
-    const found: { idx: number; name: string }[] = []
-
-    for (const name of fs.readdirSync(dir)) {
-      if (!re.test(name)) continue
-      const full = path.join(dir, name)
-      try {
-        if (!fs.statSync(full).isFile()) continue
-      } catch {
-        continue
-      }
-      const nums = name.match(/\d+/g)
-      const idx = nums ? parseInt(nums[nums.length - 1], 10) : 0
-      found.push({ idx: Number.isFinite(idx) ? idx : 0, name })
-    }
-    found.sort((a, b) => a.idx - b.idx)
-    return found.map((f) => f.name)
-  }
-
-  const names: string[] = []
-  if (fs.existsSync(outputPath)) names.push(base)
-  const ext = path.extname(base)
-  const stem = path.basename(base, ext)
-  for (let i = 1; i < Math.max(batchCount, 1); i++) {
-    const sibling = `${stem}_${i}${ext}`
-    if (fs.existsSync(path.join(dir, sibling))) names.push(sibling)
-  }
-  return names
 }
 
 /** After image CLI success: publish staged PNG→AVIF when configured, then respond. */
@@ -1078,7 +1034,7 @@ export async function runVideoJob(
 ): Promise<JobResult> {
   // Preflight before any GPU work: sd-cli muxes mp4 through FFmpeg, so a
   // missing FFmpeg would otherwise surface only at save time (~minutes later).
-  // gif/webm are written natively and need no FFmpeg.
+  // avi/webm/webp are written natively and need no FFmpeg.
   const format = resolveVideoOutputFormat(body)
   if (format === 'mp4') await ensureFfmpegAvailable()
   const filename = videoOutputFilename(opts.prefix || 'video', Date.now(), format)
@@ -1094,6 +1050,8 @@ export async function runVideoJob(
   try {
     const result = await runCli(ctx, args, opts.label, opts.stage, jobOwner(ctx))
     if (result.cancelled) return { cancelled: true, filenames: [] }
+    // sd-cli may append its own container extension (e.g. an -o path whose
+    // extension it does not write); collectOutputFilenames tolerates that.
     const filenames = collectOutputFilenames(outputPath, 1)
     if (!filenames.length) throw new Error('Video generation failed - no output file')
     return { cancelled: false, filenames }

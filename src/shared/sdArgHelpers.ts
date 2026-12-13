@@ -40,10 +40,14 @@ export function roundTo(value: unknown, fallback: number, multiple: number): num
 }
 
 /**
- * Video containers sd-cli can write; mp4 is muxed through FFmpeg, while gif and
- * webm are written natively (no FFmpeg required).
+ * Video containers the app offers for video jobs. mp4 is muxed through
+ * FFmpeg, while avi, webm and animated webp are written natively by sd-cli
+ * (sd-cli-help.txt: "Single-file video outputs support .avi, .webm, and
+ * animated .webp"). gif is deliberately absent: sd-cli cannot write it —
+ * given `-o video.gif` it silently appends its own container and writes
+ * `video.gif.avi` instead.
  */
-export const VIDEO_OUTPUT_FORMATS = ['mp4', 'gif', 'webm'] as const
+export const VIDEO_OUTPUT_FORMATS = ['mp4', 'avi', 'webm', 'webp'] as const
 export type VideoOutputFormat = (typeof VIDEO_OUTPUT_FORMATS)[number]
 
 /** Requested video container for a job body; anything unknown/empty stays mp4. */
@@ -51,12 +55,12 @@ export function resolveVideoOutputFormat(body: Record<string, unknown>): VideoOu
   const raw = String(body.videoFormat ?? body.video_format ?? '')
     .trim()
     .toLowerCase()
-  return raw === 'gif' || raw === 'webm' ? raw : 'mp4'
+  return raw === 'avi' || raw === 'webm' || raw === 'webp' ? raw : 'mp4'
 }
 
 /**
  * Output filename for one video job — the extension is the container sd-cli
- * writes (mp4 needs FFmpeg; gif/webm do not).
+ * writes (mp4 needs FFmpeg; avi/webm/webp do not).
  */
 export function videoOutputFilename(
   prefix: string,
