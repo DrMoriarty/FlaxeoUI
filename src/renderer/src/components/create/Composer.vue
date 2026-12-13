@@ -489,7 +489,7 @@ defineExpose({ focus, reuse, addFiles })
             :options="VIDEO_FORMATS"
             size="sm"
             v-tip="'Output container — MP4 needs FFmpeg, GIF/WEBM do not'"
-            class="!h-7 !w-16 !border-0 !bg-transparent !px-1"
+            class="!h-7 !w-auto !min-w-18 !border-0 !bg-transparent !px-1"
             @update:model-value="emit('updateSetup', { videoFormat: $event })"
           />
           <input
