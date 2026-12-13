@@ -158,6 +158,18 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
     const targetDir = modelDirectory(ctx, categoryKey)
     const targetPath = path.join(targetDir, safeFilename)
 
+    // One concurrent stream per file: two windows (or a re-click) must not
+    // race writes to the same path. Completed/failed tasks don't block —
+    // deliberate re-download stays possible.
+    const activeTask = Object.values(ctx.state.downloads).find(
+      (task) => task.targetPath === targetPath && task.status === 'downloading'
+    )
+    if (activeTask)
+      return res.status(409).json({
+        error: `A download of ${safeFilename} is already in progress`,
+        id: activeTask.id
+      })
+
     try {
       fs.mkdirSync(targetDir, { recursive: true })
     } catch (error: unknown) {
