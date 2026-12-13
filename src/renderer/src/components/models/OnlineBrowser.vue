@@ -5,9 +5,10 @@
  * models/ folder through the regular download queue.
  */
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, Download, ExternalLink, Loader2, Search } from '@/lib/icons'
+import { AlertTriangle, ArrowLeft, Download, ExternalLink, Loader2, Search } from '@/lib/icons'
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import Select from '@/components/ui/Select.vue'
+import HubItemCard from '@/components/models/HubItemCard.vue'
 import { apiGet } from '@/services/api'
 import { useModels } from '@/composables/useModels'
 import { useModelDownloads, downloadKey } from '@/composables/useModelDownloads'
@@ -35,6 +36,8 @@ const source = ref<HubSource>('huggingface')
 const query = ref('')
 const civitaiType = ref('Checkpoint')
 const items = ref<HubItem[]>([])
+/** Search results the compatibility filters dropped — shown as a risky extra block */
+const filteredItems = ref<HubItem[]>([])
 const loading = ref(false)
 const error = ref('')
 const found = ref(0)
@@ -53,6 +56,7 @@ async function search(): Promise<void> {
   selected.value = null
   found.value = 0
   filteredOut.value = 0
+  filteredItems.value = []
   if (source.value === 'huggingface' && !query.value.trim()) {
     items.value = []
     return
@@ -61,17 +65,22 @@ async function search(): Promise<void> {
   try {
     const params = new URLSearchParams({ source: source.value, q: query.value.trim() })
     if (source.value === 'civitai') params.set('type', civitaiType.value)
-    const data = await apiGet<{ items: HubItem[]; found?: number; filteredOut?: number }>(
-      `/api/hub/search?${params}`
-    )
+    const data = await apiGet<{
+      items: HubItem[]
+      filtered?: HubItem[]
+      found?: number
+      filteredOut?: number
+    }>(`/api/hub/search?${params}`)
     if (seq === searchSeq) {
       items.value = data.items
+      filteredItems.value = data.filtered || []
       found.value = data.found || 0
       filteredOut.value = data.filteredOut || 0
     }
   } catch (e) {
     if (seq === searchSeq) {
       items.value = []
+      filteredItems.value = []
       error.value = e instanceof Error ? e.message : 'Search failed'
     }
   } finally {
@@ -81,6 +90,7 @@ async function search(): Promise<void> {
 
 watch(source, () => {
   items.value = []
+  filteredItems.value = []
   void search()
 })
 watch(civitaiType, () => void search())
@@ -137,9 +147,6 @@ function size(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`
 }
-
-const count = (n: number): string =>
-  n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
 </script>
 
 <template>
@@ -197,7 +204,10 @@ const count = (n: number): string =>
       <p v-else-if="loading" class="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 class="size-4 animate-spin" /> Searching…
       </p>
-      <p v-else-if="!items.length" class="py-16 text-center text-sm text-muted-foreground">
+      <p
+        v-else-if="!items.length && !filteredItems.length"
+        class="py-16 text-center text-sm text-muted-foreground"
+      >
         {{
           source === 'huggingface' && !query.trim()
             ? 'Search Hugging Face for a model.'
@@ -206,36 +216,34 @@ const count = (n: number): string =>
       </p>
 
       <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <button
+        <HubItemCard
           v-for="item in items"
           :key="item.source + item.id"
-          type="button"
-          class="overflow-hidden rounded-xl border text-left transition-colors hover:border-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-          :class="selected?.id === item.id ? 'border-foreground/40' : 'border-border/70'"
-          @click="open(item)"
-        >
-          <div class="aspect-[16/9] bg-muted">
-            <img
-              v-if="item.image"
-              :src="item.image"
-              :alt="item.name"
-              loading="lazy"
-              referrerpolicy="no-referrer"
-              class="size-full object-cover"
-              @error="($event.target as HTMLImageElement).style.display = 'none'"
-            />
-          </div>
-          <div class="p-3">
-            <p class="truncate text-sm font-medium" :title="item.name">{{ item.name }}</p>
-            <p class="truncate text-xs text-muted-foreground">
-              {{ item.type }} · {{ item.author }} · {{ count(item.downloads) }} downloads
-            </p>
-          </div>
-        </button>
+          :item="item"
+          :selected="selected?.id === item.id"
+          @open="open(item)"
+        />
       </div>
-      <p v-if="filteredOut > 0" class="mt-3 text-xs text-muted-foreground">
-        Found {{ found }}, filtered {{ filteredOut }} as incompatible with the stack.
-      </p>
+
+      <div v-if="filteredItems.length" class="mt-8 border-t border-warning/30 pt-4">
+        <p class="flex items-center gap-1.5 text-xs font-medium text-warning">
+          <AlertTriangle class="size-3.5 shrink-0" />
+          {{ filteredOut }} of {{ found }} results may be incompatible with the stack
+        </p>
+        <p class="mt-1 text-xs text-muted-foreground">
+          These repos lack the GGUF or single-file tags stable-diffusion.cpp looks for. Installing
+          one is at your own risk — its files download through the regular queue as usual.
+        </p>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <HubItemCard
+            v-for="item in filteredItems"
+            :key="item.source + item.id"
+            :item="item"
+            :selected="selected?.id === item.id"
+            @open="open(item)"
+          />
+        </div>
+      </div>
     </section>
 
     <aside

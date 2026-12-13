@@ -73,11 +73,32 @@ export interface HubSearchStats {
 
 /** Counts a Hugging Face search response: everything found, and how much got filtered. */
 export function hubSearchStats(models: HfSearchModel[]): HubSearchStats {
+  const { found, filtered } = splitHfSearch(models)
+  return { found, filteredOut: filtered.length }
+}
+
+export interface HubSearchSplit {
+  /** Repos the Hugging Face search returned */
+  found: number
+  /** Compatible repos, best (most downloads) first */
+  items: HfSearchModel[]
+  /** Repos the compatibility filters dropped, in the same order */
+  filtered: HfSearchModel[]
+}
+
+/**
+ * Splits a raw Hugging Face search response into what sd.cpp can load and what the
+ * compatibility filters dropped — both deduplicated and sorted by downloads.
+ */
+export function splitHfSearch(models: HfSearchModel[]): HubSearchSplit {
   const seen = new Set<string>()
   const unique = models.filter((m) => m?.id && !seen.has(m.id) && seen.add(m.id))
+  const byDownloads = (a: HfSearchModel, b: HfSearchModel): number =>
+    (b.downloads || 0) - (a.downloads || 0)
   return {
     found: unique.length,
-    filteredOut: unique.reduce((n, m) => n + (isCompatibleRepo(m) ? 0 : 1), 0)
+    items: unique.filter(isCompatibleRepo).sort(byDownloads),
+    filtered: unique.filter((m) => !isCompatibleRepo(m)).sort(byDownloads)
   }
 }
 

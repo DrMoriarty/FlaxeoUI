@@ -17,11 +17,10 @@ import {
   civitaiCategory,
   guessCategory,
   hfSocialThumbnail,
-  hubSearchStats,
-  isCompatibleRepo,
   isRepoId,
   pickFamilyRepo,
   readmeImage,
+  splitHfSearch,
   type FamilyImage,
   type HfSearchModel,
   type HubItem
@@ -111,10 +110,31 @@ function hfModelsUrl(base: URLSearchParams, filter: string, limit: number): stri
 
 interface HubSearchPayload {
   items: HubItem[]
+  /** Repos the compatibility filters dropped — shown as a risky extra block */
+  filtered: HubItem[]
   /** Repos the Hugging Face search returned */
   found: number
   /** Of those, how many the compatibility filters dropped */
   filteredOut: number
+}
+
+function hfHubItem(m: HfSearchModel): HubItem {
+  const base = (m.tags || [])
+    .map((t) => /^base_model:(?:quantized:|finetune:|adapter:)?([\w.-]+\/[\w.-]+)$/.exec(t)?.[1])
+    .find(Boolean)
+  return {
+    source: 'huggingface',
+    id: m.id,
+    name: m.id.split('/')[1],
+    author: m.id.split('/')[0],
+    type: m.tags?.includes('gguf') ? 'GGUF' : 'Weights',
+    // A quantized repo shows its base model's picture
+    image: hfSocialThumbnail(base || m.id),
+    page: `https://huggingface.co/${m.id}`,
+    downloads: m.downloads || 0,
+    versions: [],
+    baseModel: base
+  }
 }
 
 async function searchHuggingFace(q: string): Promise<HubSearchPayload> {
@@ -128,38 +148,17 @@ async function searchHuggingFace(q: string): Promise<HubSearchPayload> {
   const [gguf, single, all] = await Promise.all([
     getJson<HfSearchModel[]>(hfModelsUrl(base, 'gguf', 30)),
     getJson<HfSearchModel[]>(hfModelsUrl(base, 'diffusion-single-file', 30)),
-    // The same search without filters: how much Hugging Face actually found, and how
-    // much of that the compatibility filters drop — the page reports both numbers.
+    // The same search without filters: the rest of what Hugging Face found, so the
+    // incompatible repos can be shown too instead of being dropped silently.
     getJson<HfSearchModel[]>(hfModelsUrl(base, '', 100))
   ])
-  const { found, filteredOut } = hubSearchStats(all)
-  const seen = new Set<string>()
-  const items = [...gguf, ...single, ...all]
-    .filter((m) => m?.id && !seen.has(m.id) && seen.add(m.id))
-    .filter(isCompatibleRepo)
-    .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
-    .slice(0, 30)
-    .map((m) => {
-      const base = (m.tags || [])
-        .map(
-          (t) => /^base_model:(?:quantized:|finetune:|adapter:)?([\w.-]+\/[\w.-]+)$/.exec(t)?.[1]
-        )
-        .find(Boolean)
-      return {
-        source: 'huggingface',
-        id: m.id,
-        name: m.id.split('/')[1],
-        author: m.id.split('/')[0],
-        type: m.tags?.includes('gguf') ? 'GGUF' : 'Weights',
-        // A quantized repo shows its base model's picture
-        image: hfSocialThumbnail(base || m.id),
-        page: `https://huggingface.co/${m.id}`,
-        downloads: m.downloads || 0,
-        versions: [],
-        baseModel: base
-      } satisfies HubItem
-    })
-  return { items, found, filteredOut }
+  const split = splitHfSearch([...gguf, ...single, ...all])
+  return {
+    items: split.items.slice(0, 30).map(hfHubItem),
+    filtered: split.filtered.slice(0, 30).map(hfHubItem),
+    found: split.found,
+    filteredOut: split.filtered.length
+  }
 }
 
 interface CivitaiModel {
@@ -247,7 +246,8 @@ export function registerHubRoutes(app: Express, ctx: AppContext): void {
     const source = req.query.source === 'civitai' ? 'civitai' : 'huggingface'
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : ''
     const type = typeof req.query.type === 'string' ? req.query.type : ''
-    if (source === 'huggingface' && !q) return res.json({ items: [], found: 0, filteredOut: 0 })
+    if (source === 'huggingface' && !q)
+      return res.json({ items: [], filtered: [], found: 0, filteredOut: 0 })
     try {
       const token = ctx.state.backendConfig.civitaiToken
       if (source === 'civitai') {

@@ -11,7 +11,8 @@ import {
   isRepoId,
   pickFamilyRepo,
   quantOf,
-  readmeImage
+  readmeImage,
+  splitHfSearch
 } from './modelHub.ts'
 
 // Links as they appear in stable-diffusion.cpp docs/flux.md
@@ -110,6 +111,46 @@ describe('model hub', () => {
       { found: 1, filteredOut: 0 }
     )
     assert.deepEqual(hubSearchStats([]), { found: 0, filteredOut: 0 })
+  })
+
+  it('splits a search response into compatible and incompatible repos', () => {
+    const split = splitHfSearch([
+      { id: 'org/low-downloads', tags: ['gguf'], downloads: 10 },
+      // No weights sd.cpp reads
+      {
+        id: 'org/plain-diffusers',
+        tags: ['diffusion'],
+        pipeline_tag: 'text-to-image',
+        downloads: 500
+      },
+      { id: 'org/most-downloads', tags: ['gguf'], downloads: 9000 }
+    ])
+    // Both lists keep the downloads order
+    assert.deepEqual(
+      split.items.map((m) => m.id),
+      ['org/most-downloads', 'org/low-downloads']
+    )
+    assert.deepEqual(
+      split.filtered.map((m) => m.id),
+      ['org/plain-diffusers']
+    )
+    assert.equal(split.found, 3)
+    // A repo appearing in several filter queries counts once, in the compatible list
+    const deduped = splitHfSearch([
+      { id: 'org/a', tags: ['gguf'], downloads: 5 },
+      { id: 'org/a', tags: ['gguf'], downloads: 5 },
+      { id: 'org/b', tags: ['text-generation'], downloads: 7 }
+    ])
+    assert.deepEqual(
+      deduped.items.map((m) => m.id),
+      ['org/a']
+    )
+    assert.deepEqual(
+      deduped.filtered.map((m) => m.id),
+      ['org/b']
+    )
+    assert.equal(deduped.found, 2)
+    assert.deepEqual(splitHfSearch([]), { found: 0, items: [], filtered: [] })
   })
 })
 
