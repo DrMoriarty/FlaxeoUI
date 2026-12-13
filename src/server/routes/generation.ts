@@ -340,6 +340,16 @@ function updateProgress(
   ctx.state.progressBus.emit('progress', p)
 }
 
+/**
+ * Mime type of a live preview buffer: sd-cli writes png for single-frame
+ * previews and animated .webp for multi-frame (video) previews.
+ */
+function previewContentType(buffer: Buffer): string {
+  return buffer.length > 12 && buffer.toString('ascii', 0, 4) === 'RIFF'
+    ? 'image/webp'
+    : 'image/png'
+}
+
 function watchPreviewFile(ctx: AppContext, previewPath: string): () => void {
   let lastSize = 0
   let lastMtimeMs = 0
@@ -713,11 +723,21 @@ function addImageConditioningArgs(
   }
 }
 
-/** Shared --preview / --preview-path for generate-cli and inpaint. */
-function appendLivePreviewArgs(ctx: AppContext, args: string[], body: JsonObject): void {
+/**
+ * Shared --preview / --preview-path for generate-cli, inpaint and vid_gen.
+ * `ext` picks the preview file format: image runs decode a single-frame .png,
+ * multi-frame (video) previews support only .avi/.webm/animated .webp — .webp
+ * is the one an <img> can render, and /api/preview-image sniffs its mime type.
+ */
+function appendLivePreviewArgs(
+  ctx: AppContext,
+  args: string[],
+  body: JsonObject,
+  ext = 'png'
+): void {
   const method = firstString(body.livePreviewMethod, body.live_preview_method)
   if (!method) return
-  const previewPath = path.join(ctx.paths.tempDir, `preview_${Date.now()}.png`)
+  const previewPath = path.join(ctx.paths.tempDir, `preview_${Date.now()}.${ext}`)
   args.push('--preview', method, '--preview-path', previewPath, '--preview-interval', '1')
   ctx.state.previewTempFile = previewPath
 }
@@ -868,6 +888,9 @@ function buildVideoArgs(
   addHardwareArgs(args, body, String(body.prompt || ''))
   assertLoraFilesPresent(ctx, body, String(body.prompt || ''))
   addPromptModelExtras(ctx, args, body, String(body.prompt || ''))
+  // sd-cli multi-frame previews (vid_gen) support .avi/.webm/animated .webp;
+  // .webp is the only one <img> renders, so the live preview shows motion.
+  appendLivePreviewArgs(ctx, args, body, 'webp')
   args.push('-v')
   const tempFiles = [
     fileFromUpload(req, 'initImage'),
@@ -1061,6 +1084,12 @@ export async function runVideoJob(
   const outputPath = path.join(ctx.paths.outputDir, filename)
   const { args, tempFiles } = buildVideoArgs(ctx, body, req || ({} as UploadRequest), outputPath)
   stopLoadedModel(ctx, 'video runs through sd-cli')
+
+  ctx.state.previewImageBuffer = null
+  const stopWatching = ctx.state.previewTempFile
+    ? watchPreviewFile(ctx, ctx.state.previewTempFile)
+    : null
+
   try {
     const result = await runCli(ctx, args, opts.label, opts.stage, jobOwner(ctx))
     if (result.cancelled) return { cancelled: true, filenames: [] }
@@ -1068,6 +1097,12 @@ export async function runVideoJob(
     if (!filenames.length) throw new Error('Video generation failed - no output file')
     return { cancelled: false, filenames }
   } finally {
+    if (stopWatching) stopWatching()
+    if (ctx.state.previewTempFile) {
+      removeFile(ctx.state.previewTempFile)
+      ctx.state.previewTempFile = null
+    }
+    ctx.state.previewImageBuffer = null
     removeTemporaryFiles([], tempFiles)
   }
 }
@@ -1324,7 +1359,7 @@ export function registerGenerationRoutes(app: Express, ctx: AppContext): void {
             return res.status(304).end()
           }
           res.set({
-            'Content-Type': 'image/png',
+            'Content-Type': path.extname(fallback) === '.webp' ? 'image/webp' : 'image/png',
             'Cache-Control': 'no-cache, no-store, must-revalidate',
             Pragma: 'no-cache',
             Expires: '0',
@@ -1344,7 +1379,9 @@ export function registerGenerationRoutes(app: Express, ctx: AppContext): void {
     }
 
     res.set({
-      'Content-Type': 'image/png',
+      // Video previews are animated .webp files (sd-cli multi-frame preview
+      // formats); everything else sd-cli writes is a single-frame png.
+      'Content-Type': previewContentType(ctx.state.previewImageBuffer),
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       Pragma: 'no-cache',
       Expires: '0',
