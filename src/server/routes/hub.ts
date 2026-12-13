@@ -13,6 +13,7 @@ import { isDesktopOrAdmin } from '../members'
 import { familyById } from '../../shared/modelFamilies'
 import {
   CIVITAI_TYPES,
+  FAMILY_REPO,
   MODEL_FILE,
   civitaiCategory,
   guessCategory,
@@ -26,7 +27,7 @@ import {
   type HubItem
 } from '../../shared/modelHub'
 
-const DOCS_RAW = 'https://raw.githubusercontent.com/leejet/stable-diffusion.cpp/master/docs/'
+const DOCS_RAW = 'https://raw.githubusercontent.com/leejet/stable-diffusion.cpp/master/docs/models/'
 const CACHE_TTL_MS = 7 * 24 * 3600_000
 const TIMEOUT_MS = 15_000
 
@@ -62,20 +63,51 @@ function readCache(ctx: AppContext): CacheFile {
   }
 }
 
+function writeCache(ctx: AppContext, familyId: string, result: FamilyImage): void {
+  const cache = readCache(ctx)
+  cache.families[familyId] = { ...result, at: Date.now() }
+  try {
+    fs.writeFileSync(cachePath(ctx), JSON.stringify(cache))
+  } catch {
+    /* read-only data folder: resolve again next time */
+  }
+}
+
 const inFlight = new Map<string, Promise<FamilyImage>>()
 
-async function resolveFamilyImage(ctx: AppContext, familyId: string): Promise<FamilyImage> {
+async function resolveFamilyImage(familyId: string): Promise<FamilyImage> {
   const family = familyById(familyId)
   if (!family) throw new Error('Unknown model family')
-  const doc = /\/docs\/([\w.-]+\.md)/.exec(family.docs)?.[1]
-  let links: string[] = []
-  if (doc) {
-    const response = await get(DOCS_RAW + doc)
-    if (response.ok)
-      links = (await response.text()).match(/https:\/\/huggingface\.co\/[^\s)"'<>]+/g) || []
+  // The local map is primary: pictures keep working without GitHub and when the upstream
+  // docs tree moves or renames. The doc-page scan below is only the fallback.
+  let repo = FAMILY_REPO[familyId] || ''
+  if (repo) return await pictureFor(repo)
+  const doc = /\/docs\/(?:[\w.-]+\/)*([\w.-]+\.md)/.exec(family.docs)?.[1]
+  if (!doc) {
+    console.warn(`[Hub] ${familyId}: no local repo and no doc page in ${family.docs}`)
+    return { repo: '', page: family.docs, image: '' }
   }
-  const repo = pickFamilyRepo(family.name, family.id, links)
-  if (!repo) return { repo: '', page: family.docs, image: '' }
+  let links: string[] = []
+  try {
+    const response = await get(DOCS_RAW + doc)
+    if (response.ok) {
+      links = (await response.text()).match(/https:\/\/huggingface\.co\/[^\s)"'<>]+/g) || []
+      if (!links.length)
+        console.warn(`[Hub] ${familyId}: doc page ${doc} contains no Hugging Face links`)
+    } else console.warn(`[Hub] ${familyId}: doc page ${doc} answered ${response.status}`)
+  } catch (error) {
+    console.warn(`[Hub] ${familyId}: doc page ${doc} is unreachable: ${errorMessage(error)}`)
+  }
+  repo = pickFamilyRepo(family.name, family.id, links)
+  if (!repo) {
+    console.warn(`[Hub] ${familyId}: no family repo found (not in the local map, none in ${doc})`)
+    return { repo: '', page: family.docs, image: '' }
+  }
+  return await pictureFor(repo)
+}
+
+/** Model card picture for a resolved repo; gated repos fall back to the preview card. */
+async function pictureFor(repo: string): Promise<FamilyImage> {
   let image = ''
   try {
     // Gated repos (FLUX dev, SD3.5…) refuse the raw card; their preview card still works.
@@ -84,19 +116,11 @@ async function resolveFamilyImage(ctx: AppContext, familyId: string): Promise<Fa
   } catch {
     /* fall back to the preview card */
   }
-  const result = {
+  return {
     repo,
     page: `https://huggingface.co/${repo}`,
     image: image || hfSocialThumbnail(repo)
   }
-  const cache = readCache(ctx)
-  cache.families[familyId] = { ...result, at: Date.now() }
-  try {
-    fs.writeFileSync(cachePath(ctx), JSON.stringify(cache))
-  } catch {
-    /* read-only data folder: resolve again next time */
-  }
-  return result
 }
 
 /* --------------------------------- Search --------------------------------- */
@@ -231,9 +255,19 @@ export function registerHubRoutes(app: Express, ctx: AppContext): void {
     const id = req.params.id
     if (!familyById(id)) return res.status(404).json({ error: 'Unknown model family' })
     const cached = readCache(ctx).families[id]
-    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return res.json(cached)
+    // Empty cached entries (a doc page used to swallow its 404s) are not successes:
+    // resolve again instead of serving a blank cover for another week.
+    if (cached && cached.repo && Date.now() - cached.at < CACHE_TTL_MS) return res.json(cached)
     try {
-      if (!inFlight.has(id)) inFlight.set(id, resolveFamilyImage(ctx, id))
+      if (!inFlight.has(id))
+        inFlight.set(
+          id,
+          resolveFamilyImage(id).then((result) => {
+            // Never cache a blank cover: a transient failure must not stick for a week.
+            if (result.repo) writeCache(ctx, id, result)
+            return result
+          })
+        )
       res.json(await inFlight.get(id))
     } catch (error) {
       res.status(502).json({ error: errorMessage(error) })

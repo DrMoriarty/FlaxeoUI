@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   civitaiCategory,
+  FAMILY_REPO,
   parseHfUrl,
   pickForTier,
   quantSiblings,
@@ -37,6 +38,13 @@ describe('model hub', () => {
       'black-forest-labs/FLUX.1-schnell'
     )
     assert.equal(pickFamilyRepo('Anything', 'x', []), '')
+  })
+
+  it('maps every family to a well-formed Hugging Face repo id', () => {
+    for (const [familyId, repo] of Object.entries(FAMILY_REPO)) {
+      // Families sharing one doc may share a repo; only the shape must be right.
+      assert.ok(isRepoId(repo), `${familyId}: ${repo} is not a repo id`)
+    }
   })
 
   it('finds the first real picture in a model card', () => {

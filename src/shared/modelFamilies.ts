@@ -110,7 +110,8 @@ const IMAGE = caps({ txt2img: true, img2img: true, inpaint: true, hires: true })
 const EDIT = (maxRefs: number): FamilyCaps =>
   caps({ txt2img: true, img2img: true, inpaint: true, hires: true, refEdit: true, maxRefs })
 
-const DOCS = 'https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/'
+/** Family doc pages live in docs/models/ upstream (docs/ only holds guides and build docs). */
+const DOCS = 'https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/models/'
 const OFFLOAD: Partial<MachineFields> = { flashAttention: true, cpuOffload: true }
 
 /* Common companion slots */

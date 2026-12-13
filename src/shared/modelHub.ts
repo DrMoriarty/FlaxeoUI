@@ -43,6 +43,70 @@ export interface FamilyImage {
   image: string
 }
 
+/**
+ * The Hugging Face repo that stands for each model family, as the primary source for
+ * family pictures: works without GitHub and when upstream doc pages move or rename.
+ * Every repo verified to exist on the Hugging Face API; the doc-page scan
+ * (see src/server/routes/hub.ts) is only the fallback for families missing here.
+ */
+export const FAMILY_REPO: Record<string, string> = {
+  /* Stable Diffusion */
+  sd15: 'stable-diffusion-v1-5/stable-diffusion-v1-5',
+  sdxl: 'stabilityai/stable-diffusion-xl-base-1.0',
+  'sd-distilled': 'akleine/sdxs-512',
+  sd3: 'stabilityai/stable-diffusion-3.5-large',
+  /* FLUX */
+  'flux1-dev': 'black-forest-labs/FLUX.1-dev',
+  'flux1-schnell': 'black-forest-labs/FLUX.1-schnell',
+  'flux-kontext': 'black-forest-labs/FLUX.1-Kontext-dev',
+  'flux2-dev': 'black-forest-labs/FLUX.2-dev',
+  'flux2-klein': 'black-forest-labs/FLUX.2-klein-4B',
+  'flux3-klein': 'black-forest-labs/flux-3-image-klein',
+  'flux3-klein-base': 'black-forest-labs/flux-3-image-klein-base',
+  /* Qwen */
+  'qwen-image': 'Qwen/Qwen-Image',
+  'qwen-image-21': 'Qwen/Qwen-Image-2.1',
+  'qwen-image-edit': 'Qwen/Qwen-Image-Edit',
+  /* Other image */
+  'z-image': 'Tongyi-MAI/Z-Image-Turbo',
+  'z-image-l2p': 'zhen-nan/L2P',
+  chroma: 'lodestones/Chroma',
+  'chroma-radiance': 'lodestones/Chroma1-Radiance',
+  krea2: 'krea/Krea-2-Raw',
+  lens: 'Comfy-Org/Lens',
+  ideogram4: 'ideogram-ai/ideogram-4-fp8',
+  anima: 'circlestone-labs/Anima',
+  minit2i: 'MiniT2I/MiniT2I',
+  'moss-image': 'OpenMOSS-Team/MOSS-Image-Base',
+  longcat: 'Comfy-Org/LongCat-Image',
+  'longcat-edit': 'meituan-longcat/LongCat-Image-Edit-Turbo',
+  'ovis-image': 'Comfy-Org/Ovis-Image',
+  'ernie-image-turbo': 'Comfy-Org/ERNIE-Image',
+  'ernie-image': 'Comfy-Org/ERNIE-Image',
+  'boogu-image': 'Comfy-Org/Boogu-Image',
+  'boogu-image-edit': 'Comfy-Org/Boogu-Image',
+  'mage-flow': 'Comfy-Org/Mage-Flow',
+  'mage-flow-edit': 'Comfy-Org/Mage-Flow',
+  'hidream-o1': 'Comfy-Org/HiDream-O1-Image',
+  'llada-image': 'inclusionAI/LLaDA-Image',
+  'ming-image': 'inclusionAI/Ming-Image-0.1-Design',
+  'iris-3b': 'speridlabs/iris-3b',
+  pid: 'nvidia/PiD',
+  /* SEFI ships gated repos under the SeFi-Image org; base family points at its 5B base */
+  'sefi-image': 'SeFi-Image/SeFi-Image-5B-Base',
+  pixart: 'PixArt-alpha/PixArt-Sigma-XL-2-1024-MS',
+  'sensenova-u1': 'sensenova/SenseNova-U1.5-8B-MoT',
+  /* Video */
+  wan21: 'Comfy-Org/Wan-2.1',
+  wan22: 'Comfy-Org/Wan-2.2',
+  ltx23: 'Lightricks/LTX-2.3',
+  ltx25: 'Lightricks/LTX-2.5',
+  'hunyuan-video-15': 'Comfy-Org/Hunyuan-Video-1.5',
+  'minimax-h3': 'Comfy-Org/MiniMax-H3',
+  'lingbot-video': 'robbyant/lingbot-video-dense-1.3b',
+  animatediff: 'guoyww/animatediff'
+}
+
 /* --------------------------- Hugging Face search --------------------------- */
 
 /** Raw repo entry in a Hugging Face /api/models response. */
