@@ -1491,7 +1491,8 @@ export function registerGenerationRoutes(app: Express, ctx: AppContext): void {
     if (!ensureCliIdle(ctx, res)) return
     ctx.state.cliCancelRequested = false
 
-    const { sourceType, sourceModel, outputFormat, outputName } = req.body || {}
+    const { sourceType, sourceModel, outputFormat, outputName, deleteSource } = req.body || {}
+    const shouldDeleteSource = deleteSource === true
     if (!sourceType || !sourceModel || !outputFormat || !outputName)
       return res.status(400).json({ success: false, error: 'Missing required parameters' })
     const allowedSourceTypes = new Set([
@@ -1524,7 +1525,23 @@ export function registerGenerationRoutes(app: Express, ctx: AppContext): void {
       await runCli(ctx, args, 'CONVERT')
       // New GGUF on disk — drop model list cache
       invalidateModelsCache()
-      res.json({ success: fs.existsSync(outputPath), outputPath: outputName })
+      const success = fs.existsSync(outputPath)
+      if (success && shouldDeleteSource) {
+        // Guard: only ever delete quantizable weights — never gguf/bin/ckpt sources
+        if (sourcePath.toLowerCase().endsWith('.safetensors')) {
+          try {
+            fs.unlinkSync(sourcePath)
+          } catch (unlinkError: unknown) {
+            // Cleanup is non-fatal: a successful conversion must never be reported as failed
+            return res.json({
+              success: true,
+              outputPath: outputName,
+              sourceDeleteError: `Conversion succeeded, but the original file could not be deleted: ${errorMessage(unlinkError)}`
+            })
+          }
+        }
+      }
+      res.json({ success, outputPath: outputName })
     } catch (error: unknown) {
       const raw = errorMessage(error)
       const human = humanizeCliError(raw)

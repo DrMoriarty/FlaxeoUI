@@ -18,7 +18,13 @@ const outputName = ref('')
 const isConverting = ref(false)
 const isCancelling = ref(false)
 const cancelToken = ref(0)
-const conversionResult = ref<{ success: boolean; outputPath?: string; error?: string } | null>(null)
+const conversionResult = ref<{
+  success: boolean
+  outputPath?: string
+  error?: string
+  sourceDeleteError?: string
+} | null>(null)
+const deleteAfterConvert = ref(false)
 const showMemory = ref(false)
 
 // Quantization options (legacy + K-quants used widely for DiT/LLM weights)
@@ -77,6 +83,15 @@ const sourceModelOptions = computed(() => [
 const sourceModelCategory = computed(() => sourceModel.value.split('/')[0] || '')
 const sourceModelFilename = computed(() => sourceModel.value.split('/').slice(1).join('/'))
 
+/** Deleting the original only makes sense for quantizable safetensors sources */
+const canDeleteSource = computed(() =>
+  sourceModelFilename.value.toLowerCase().endsWith('.safetensors')
+)
+// A non-safetensors source silently unchecks the deletion option
+watch(canDeleteSource, (eligible) => {
+  if (!eligible) deleteAfterConvert.value = false
+})
+
 const autoOutputName = computed(() => {
   if (!sourceModelFilename.value || !targetFormat.value) return ''
   const base = sourceModelFilename.value.replace(/\.[^.]+$/, '')
@@ -113,21 +128,25 @@ async function handleConvert(): Promise<void> {
   const token = ++cancelToken.value
 
   try {
-    const result = await apiPost<{ success: boolean; outputPath?: string; error?: string }>(
-      '/api/convert',
-      {
-        sourceType: sourceModelCategory.value,
-        sourceModel: sourceModelFilename.value,
-        outputFormat: targetFormat.value,
-        outputName: outputName.value
-      }
-    )
+    const result = await apiPost<{
+      success: boolean
+      outputPath?: string
+      error?: string
+      sourceDeleteError?: string
+    }>('/api/convert', {
+      sourceType: sourceModelCategory.value,
+      sourceModel: sourceModelFilename.value,
+      outputFormat: targetFormat.value,
+      outputName: outputName.value,
+      deleteSource: deleteAfterConvert.value
+    })
 
     if (cancelToken.value !== token) return
 
     conversionResult.value = result
     if (result.success) {
       toast.success(`Converted to ${outputName.value}`)
+      if (result.sourceDeleteError) toast.warning(result.sourceDeleteError)
       await fetchModels({ force: true })
     } else {
       toast.error(result.error || 'Conversion failed')
@@ -165,6 +184,7 @@ function resetForm(): void {
   targetFormat.value = 'q8_0'
   outputName.value = ''
   outputNameEdited.value = false
+  deleteAfterConvert.value = false
   conversionResult.value = null
 }
 
@@ -303,6 +323,20 @@ watch(
             />
           </div>
         </div>
+
+        <!-- Optional cleanup: only offered for quantizable safetensors sources -->
+        <label
+          v-if="canDeleteSource"
+          class="flex cursor-pointer items-center gap-2.5 text-sm text-foreground"
+        >
+          <input
+            v-model="deleteAfterConvert"
+            type="checkbox"
+            :disabled="isConverting"
+            class="size-4 shrink-0 cursor-pointer rounded border-input text-primary accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
+          />
+          Delete original safetensors after conversion
+        </label>
 
         <!-- Memory reference — optional, no card chrome -->
         <div>
