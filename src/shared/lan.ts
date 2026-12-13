@@ -1,6 +1,6 @@
-import { LAN_ACCESS_LEVELS, type LanAccessLevel } from './lanPolicy'
+import { LAN_ACCESS_LEVELS, type LanAccessLevel } from './lanPolicy.ts'
 
-export type { LanAccessLevel } from './lanPolicy'
+export type { LanAccessLevel } from './lanPolicy.ts'
 
 export type LanTransport = 'http' | 'https'
 
