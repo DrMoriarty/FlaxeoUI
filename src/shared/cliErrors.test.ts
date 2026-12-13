@@ -108,6 +108,25 @@ describe('humanizeCliError', () => {
     assert.match(result.hint || '', /ESRGAN/i)
   })
 
+  it('maps a raw untagged load failure in the generate/img2img path', () => {
+    // No UPSCALE_MODEL_FAILED tag here (generate path does no log snooping):
+    // the file exists, sd.cpp just failed to load it — must not become
+    // "Upscale model missing".
+    const result = humanizeCliError(
+      'load_upscale_model: unable to load model from models/upscale/4x-DAT2.pth'
+    )
+    assert.equal(result.title, 'Upscale model failed to load')
+    assert.match(result.detail, /could not load/i)
+    assert.match(result.hint || '', /ESRGAN/i)
+  })
+
+  it('keeps the genuinely absent upscale model as "missing"', () => {
+    const result = humanizeCliError(
+      'UPSCALE_MODEL_REQUIRED: Place an ESRGAN or MoSR model in models/upscale.'
+    )
+    assert.equal(result.title, 'Upscale model missing')
+  })
+
   it('keeps the no-op upscale case ahead of the generic missing-model text', () => {
     // The raw log line mentions models/upscale — it must not become "Upscale model missing"
     const result = humanizeCliError(

@@ -53,7 +53,9 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
-  if (/MODEL_REQUIRED|No model selected|diffusionModel/i.test(text)) {
+  // (?<!UPSCALE_) keeps the upscale-specific UPSCALE_MODEL_REQUIRED branch
+  // below from being swallowed by the generic diffusion-model check.
+  if (/(?<!UPSCALE_)MODEL_REQUIRED|No model selected|diffusionModel/i.test(text)) {
     return {
       title: 'No model selected',
       detail: 'Choose a diffusion model or checkpoint in the model panel.',
@@ -69,6 +71,23 @@ export function humanizeCliError(raw: unknown): HumanizedError {
       title: 'Upscale model failed to load',
       detail: 'sd.cpp could not load this upscale model and wrote the input image unchanged.',
       hint: 'Use an ESRGAN-format model (.pth or .gguf) under models/upscale — unsupported architectures (e.g. DAT) are skipped silently.'
+    }
+  }
+
+  // The generate/img2img path has no log snooping (unlike runUpscaleJob), so the
+  // raw sd-cli warning "load_upscale_model: unable to load model from
+  // models/upscale/<file>" arrives untagged and must NOT fall through to
+  // "Upscale model missing" below: the file exists on disk, sd.cpp simply
+  // failed to load it (e.g. an unsupported architecture like DAT).
+  if (
+    /(?:unable|could\s*n[o']t|cannot|failed)\s+to\s+load[^\n]*models[/\\]upscale|models[/\\]upscale[^\n]*(?:unable|could\s*n[o']t|cannot|failed)\s+to\s+load|unsupported[^\n]*upscale|upscale[^\n]*unsupported[^\n]*(?:architecture|arch)/i.test(
+      text
+    )
+  ) {
+    return {
+      title: 'Upscale model failed to load',
+      detail: 'The selected upscale model file exists but sd.cpp could not load it.',
+      hint: 'Use an ESRGAN-format model (.pth or .gguf) under models/upscale — unsupported architectures (e.g. DAT) fail at load time.'
     }
   }
 
