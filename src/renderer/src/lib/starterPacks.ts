@@ -328,6 +328,48 @@ export const HUB_PACK_META: Record<string, HubPackMeta> = {
   }
 }
 
+/**
+ * Aggregated size/VRAM badges for a catalog family, derived from its hub packs.
+ *
+ * Size is the LARGEST single pack, not the sum: the packs attached to one family are
+ * alternative variants of the same model (e.g. base vs edit vs a newer build), so a
+ * user installs one of them, not all — the max is the conservative estimate of what a
+ * download costs. VRAM is the maximum across packs, since any pack must fit on the GPU.
+ */
+export interface FamilyResourceBadges {
+  sizeGb?: number
+  minVramGb?: number
+  /** Presentation tier for minVramGb; null when the family has no VRAM data. */
+  vramTone: VramTone | null
+}
+
+export type VramTone = 'low' | 'mid' | 'high'
+
+export function familyResourceBadges(packIds: readonly string[]): FamilyResourceBadges {
+  let sizeGb: number | undefined
+  let minVramGb: number | undefined
+  for (const id of packIds) {
+    const pack = hubModels.find((p) => p.id === id)
+    if (!pack) continue
+    const meta = enrichHubModel(pack)
+    sizeGb = meta.sizeGb != null ? Math.max(sizeGb ?? meta.sizeGb, meta.sizeGb) : sizeGb
+    minVramGb =
+      meta.minVramGb != null ? Math.max(minVramGb ?? meta.minVramGb, meta.minVramGb) : minVramGb
+  }
+  return {
+    sizeGb,
+    minVramGb,
+    vramTone: minVramGb == null ? null : vramTone(minVramGb)
+  }
+}
+
+/** ≤8G fits small GPUs (green), 9–11G is mid-range, ≥12G needs a big card (red). */
+export function vramTone(minVramGb: number): VramTone {
+  if (minVramGb <= 8) return 'low'
+  if (minVramGb <= 11) return 'mid'
+  return 'high'
+}
+
 /** Hub packs with card/filter metadata applied. */
 export function enrichHubModel(model: HubModel): HubModel {
   const meta = HUB_PACK_META[model.id]

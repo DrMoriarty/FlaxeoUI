@@ -26,7 +26,14 @@ import { useModelDownloads, downloadKey } from '@/composables/useModelDownloads'
 import { useRemoteSession } from '@/composables/useRemoteSession'
 import { useToast } from '@/composables/useToast'
 import { useConfigStore, type WorkspaceSurface } from '@/stores/config'
-import { enrichHubModel, hubModels, type HubFile, type HubModel } from '@/lib/starterPacks'
+import {
+  enrichHubModel,
+  familyResourceBadges,
+  hubModels,
+  type HubFile,
+  type HubModel,
+  type VramTone
+} from '@/lib/starterPacks'
 import { isHubFileInstalled } from '@/lib/hubInstall'
 import FamilyImage from '@/components/models/FamilyImage.vue'
 import OnlineBrowser from '@/components/models/OnlineBrowser.vue'
@@ -113,6 +120,19 @@ const visibleFamilies = computed(() => {
 })
 
 const selected = computed<ModelFamily | undefined>(() => familyById(selectedId.value))
+
+/** Size / VRAM badges per family, aggregated from its hub packs (see familyResourceBadges). */
+const resourceBadges = computed(
+  () =>
+    Object.fromEntries(
+      visibleFamilies.value.map((f) => [f.id, familyResourceBadges(f.packIds)])
+    ) as Record<string, ReturnType<typeof familyResourceBadges>>
+)
+const VRAM_TONE_STYLE = {
+  low: 'bg-success/15 text-success',
+  mid: 'bg-warning/15 text-warning',
+  high: 'bg-destructive/15 text-destructive'
+} as const
 /** The selected family's official Hugging Face repo, once its picture resolved */
 const selectedRepo = ref<FamilyImageInfo | null>(null)
 watch(selectedId, () => (selectedRepo.value = null))
@@ -335,8 +355,7 @@ async function addFromUrl(): Promise<void> {
     urlForm.value = { url: '', category: form.category, filename: '', label: '' }
     void loadFiles()
   })
-  if (result.failed)
-    toast.error(downloads.fileStatus.value[downloadKey(file)] || 'Download failed')
+  if (result.failed) toast.error(downloads.fileStatus.value[downloadKey(file)] || 'Download failed')
 }
 
 /* ---------------------------- HF access token ---------------------------- */
@@ -627,9 +646,32 @@ onActivated(() => {
                 </span>
               </div>
               <p class="line-clamp-2 text-xs leading-5 text-muted-foreground">{{ f.blurb }}</p>
-              <span class="text-[0.7rem] font-medium text-muted-foreground/80">{{
-                SUPPORT_LABEL[f.support]
-              }}</span>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[0.7rem] font-medium text-muted-foreground/80">{{
+                  SUPPORT_LABEL[f.support]
+                }}</span>
+                <!-- Bottom-right badges: conservative download size + worst-case VRAM -->
+                <div
+                  v-if="
+                    resourceBadges[f.id].sizeGb != null || resourceBadges[f.id].minVramGb != null
+                  "
+                  class="flex shrink-0 items-center gap-1"
+                >
+                  <span
+                    v-if="resourceBadges[f.id].sizeGb != null"
+                    class="rounded-full bg-muted px-2 py-0.5 text-[0.7rem] font-medium text-muted-foreground"
+                  >
+                    ~{{ resourceBadges[f.id].sizeGb }} GB
+                  </span>
+                  <span
+                    v-if="resourceBadges[f.id].minVramGb != null"
+                    class="rounded-full px-2 py-0.5 text-[0.7rem] font-medium"
+                    :class="VRAM_TONE_STYLE[resourceBadges[f.id].vramTone as VramTone]"
+                  >
+                    {{ resourceBadges[f.id].minVramGb }}G VRAM
+                  </span>
+                </div>
+              </div>
             </div>
           </button>
         </div>
@@ -1034,11 +1076,7 @@ onActivated(() => {
         <button
           type="submit"
           :disabled="
-            !urlForm.url.trim() ||
-            !urlForm.filename.trim() ||
-            !!urlError ||
-            !canAdmin ||
-            urlQueued
+            !urlForm.url.trim() || !urlForm.filename.trim() || !!urlError || !canAdmin || urlQueued
           "
           class="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-medium text-background disabled:opacity-40"
         >
