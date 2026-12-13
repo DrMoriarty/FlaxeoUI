@@ -586,8 +586,8 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="shrink-0 px-3 pb-3 pt-1 sm:px-6 sm:pb-5">
-        <div class="mx-auto max-w-3xl">
+      <div class="shrink-0 pb-3 pt-1 sm:pb-5">
+        <div class="mx-auto max-w-5xl px-12">
           <Composer
             ref="composer"
             v-model:mode="mode"
