@@ -159,6 +159,30 @@ describe('file matching', () => {
     assert.equal(matchSlotFile(files, [/nope/]), '')
   })
 
+  it('prefers the exact slot file over looser pattern matches', () => {
+    const files = ['sub/tokenizer_config.json', 'tokenizer.json']
+    assert.equal(matchSlotFile(files, [/tokenizer/i], '', 'tokenizer.json'), 'tokenizer.json')
+    // No exact file installed: pattern fallback unchanged
+    assert.equal(
+      matchSlotFile(['tokenizer_config.json'], [/tokenizer/i], '', 'tokenizer.json'),
+      'tokenizer_config.json'
+    )
+    // A stale wrong pick is healed when the exact file exists
+    assert.equal(
+      matchSlotFile(files, [/tokenizer/i], 'sub/tokenizer_config.json', 'tokenizer.json'),
+      'tokenizer.json'
+    )
+  })
+
+  it('applyFamily picks tokenizer.json for moss-image even with the config file installed', () => {
+    const installed = {
+      diffusion: ['MOSS-Image-Base.safetensors'],
+      tokenizers: ['sub/tokenizer_config.json', 'tokenizer.json']
+    }
+    const next = applyFamily(createSetup(), familyById('moss-image')!, installed)
+    assert.equal(next.tokenizerModel, 'tokenizer.json')
+  })
+
   it('splits main files into family matches and the rest', () => {
     const { matching, other } = familyMainFiles(familyById('sdxl'), {
       diffusion: ['sd_xl_base_1.0.safetensors', 'flux1-dev.gguf']

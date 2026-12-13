@@ -427,12 +427,19 @@ export function filesIn(installed: InstalledModels, key: SetupModelKey): string[
 /**
  * Pick the best installed file for a slot: keep the current value when it is still
  * installed, otherwise the first file matching the slot patterns (pattern order = priority).
+ * When `exact` is set, an installed file with exactly that base name wins first
+ * (guards against looser matches like `tokenizer_config.json` beating `tokenizer.json`).
  */
 export function matchSlotFile(
   files: readonly string[],
   patterns: readonly RegExp[],
-  current = ''
+  current = '',
+  exact = ''
 ): string {
+  if (exact) {
+    const hit = files.find((file) => baseName(file).toLowerCase() === exact.toLowerCase())
+    if (hit) return hit
+  }
   if (current && files.includes(current)) return current
   for (const pattern of patterns) {
     const hit = files.find((file) => pattern.test(baseName(file)))

@@ -26,6 +26,8 @@ export interface FamilySlot {
   required: boolean
   /** Ordered patterns tried against installed file names (first match wins) */
   match: RegExp[]
+  /** Exact installed base name preferred over all patterns (e.g. 'tokenizer.json') */
+  exact?: string
   hint?: string
 }
 
@@ -706,7 +708,10 @@ export const MODEL_FAMILIES: ModelFamily[] = [
     slots: [
       slot('llmModel', 'Qwen3.5 9B text encoder', [/qwen3\.?5[-_]?9b/i]),
       FLUX2_AE,
-      slot('tokenizerModel', 'Qwen3.5 tokenizer', [/qwen3\.?5/i, /moss/i, /tokenizer/i])
+      {
+        ...slot('tokenizerModel', 'Qwen3.5 tokenizer', [/qwen3\.?5/i, /moss/i, /tokenizer/i]),
+        exact: 'tokenizer.json'
+      }
     ],
     defaults: { cfgScale: 3, steps: 20, width: 1024, height: 1024 },
     caps: caps({ txt2img: true, img2img: true, hires: true }),
@@ -931,7 +936,10 @@ export const MODEL_FAMILIES: ModelFamily[] = [
         /llada-image-connectors(?!-edit)/i,
         /llada.*connectors/i
       ]),
-      slot('tokenizerModel', 'LLaDA tokenizer', [/llada/i, /tokenizer/i])
+      {
+        ...slot('tokenizerModel', 'LLaDA tokenizer', [/llada/i, /tokenizer/i]),
+        exact: 'tokenizer.json'
+      }
     ],
     defaults: { cfgScale: 5, steps: 50, width: 1024, height: 1024, scheduler: 'llada_image' },
     caps: caps({ txt2img: true, refEdit: true, maxRefs: 1 }),
@@ -953,7 +961,10 @@ export const MODEL_FAMILIES: ModelFamily[] = [
     slots: [
       slot('llmModel', 'Ling-mini 2.0 text encoder', [/ling[-_]?mini/i]),
       slot('vaeModel', 'Ming-Image VAE', [/ming_image_vae/i]),
-      slot('tokenizerModel', 'Ling tokenizer', [/ling/i, /ming/i, /tokenizer/i])
+      {
+        ...slot('tokenizerModel', 'Ling tokenizer', [/ling/i, /ming/i, /tokenizer/i]),
+        exact: 'tokenizer.json'
+      }
     ],
     defaults: { cfgScale: 1, steps: 12, width: 1024, height: 1024, sampler: 'euler' },
     caps: caps({ txt2img: true }),
@@ -992,7 +1003,10 @@ export const MODEL_FAMILIES: ModelFamily[] = [
     priority: 10,
     slots: [
       slot('llmModel', 'Gemma 2 2B text encoder', [/gemma[-_]?2[-_]?2b/i]),
-      slot('tokenizerModel', 'Gemma 2 tokenizer', [/gemma/i, /tokenizer/i]),
+      {
+        ...slot('tokenizerModel', 'Gemma 2 tokenizer', [/gemma/i, /tokenizer/i]),
+        exact: 'tokenizer.json'
+      },
       slot('vaeModel', 'Backbone VAE', [/^ae\./i, /flux2/i, /vae/i])
     ],
     defaults: { cfgScale: 1, steps: 4, width: 2048, height: 2048, vaeFormat: 'flux' },
@@ -1446,7 +1460,7 @@ export function applyFamily(
 
   for (const s of family.slots) {
     const current = wasSameFamily ? (setup[s.key] as string) : ''
-    next[s.key] = matchSlotFile(filesIn(installed, s.key), s.match, current)
+    next[s.key] = matchSlotFile(filesIn(installed, s.key), s.match, current, s.exact)
   }
   if (!wasSameFamily) {
     // Sampling defaults belong to the family; keep user LoRAs/features.
