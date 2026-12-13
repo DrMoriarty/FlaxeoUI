@@ -1059,9 +1059,10 @@ export async function runImageJob(
     removeStage(imagePlan)
     throw error
   } finally {
+    const previewFile = ctx.state.previewTempFile
     if (stopWatching) stopWatching()
-    if (ctx.state.previewTempFile) {
-      removeFile(ctx.state.previewTempFile)
+    if (previewFile) {
+      removeFile(previewFile)
       ctx.state.previewTempFile = null
     }
     ctx.state.previewImageBuffer = null
@@ -1097,9 +1098,10 @@ export async function runVideoJob(
     if (!filenames.length) throw new Error('Video generation failed - no output file')
     return { cancelled: false, filenames }
   } finally {
+    const previewFile = ctx.state.previewTempFile
     if (stopWatching) stopWatching()
-    if (ctx.state.previewTempFile) {
-      removeFile(ctx.state.previewTempFile)
+    if (previewFile) {
+      removeFile(previewFile)
       ctx.state.previewTempFile = null
     }
     ctx.state.previewImageBuffer = null
@@ -1448,9 +1450,10 @@ export function registerGenerationRoutes(app: Express, ctx: AppContext): void {
         sendCliFailure(res, error, 'Inpainting failed')
       } finally {
         ctx.state.activeOwner = null
+        const previewFile = ctx.state.previewTempFile
         if (stopWatching) stopWatching()
-        if (ctx.state.previewTempFile) {
-          removeFile(ctx.state.previewTempFile)
+        if (previewFile) {
+          removeFile(previewFile)
           ctx.state.previewTempFile = null
         }
         ctx.state.previewImageBuffer = null
