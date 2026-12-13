@@ -44,7 +44,9 @@ import {
   addHiresArgs,
   expectedImageOutputs,
   isHiresModelUpscaler,
-  resolveInpaintStrength
+  resolveInpaintStrength,
+  resolveVideoOutputFormat,
+  videoOutputFilename
 } from '../../shared/sdArgHelpers'
 import { requestOwner } from '../members'
 import { ensureFfmpegAvailable } from '../ffmpeg'
@@ -1052,8 +1054,10 @@ export async function runVideoJob(
 ): Promise<JobResult> {
   // Preflight before any GPU work: sd-cli muxes mp4 through FFmpeg, so a
   // missing FFmpeg would otherwise surface only at save time (~minutes later).
-  await ensureFfmpegAvailable()
-  const filename = `${opts.prefix || 'video'}_${Date.now()}.mp4`
+  // gif/webm are written natively and need no FFmpeg.
+  const format = resolveVideoOutputFormat(body)
+  if (format === 'mp4') await ensureFfmpegAvailable()
+  const filename = videoOutputFilename(opts.prefix || 'video', Date.now(), format)
   const outputPath = path.join(ctx.paths.outputDir, filename)
   const { args, tempFiles } = buildVideoArgs(ctx, body, req || ({} as UploadRequest), outputPath)
   stopLoadedModel(ctx, 'video runs through sd-cli')

@@ -40,6 +40,33 @@ export function roundTo(value: unknown, fallback: number, multiple: number): num
 }
 
 /**
+ * Video containers sd-cli can write; mp4 is muxed through FFmpeg, while gif and
+ * webm are written natively (no FFmpeg required).
+ */
+export const VIDEO_OUTPUT_FORMATS = ['mp4', 'gif', 'webm'] as const
+export type VideoOutputFormat = (typeof VIDEO_OUTPUT_FORMATS)[number]
+
+/** Requested video container for a job body; anything unknown/empty stays mp4. */
+export function resolveVideoOutputFormat(body: Record<string, unknown>): VideoOutputFormat {
+  const raw = String(body.videoFormat ?? body.video_format ?? '')
+    .trim()
+    .toLowerCase()
+  return raw === 'gif' || raw === 'webm' ? raw : 'mp4'
+}
+
+/**
+ * Output filename for one video job — the extension is the container sd-cli
+ * writes (mp4 needs FFmpeg; gif/webm do not).
+ */
+export function videoOutputFilename(
+  prefix: string,
+  stamp: number,
+  format: VideoOutputFormat = 'mp4'
+): string {
+  return `${prefix}_${stamp}.${format}`
+}
+
+/**
  * Resolve denoise strength for inpaint / img2img stages.
  * Prefers `strength`, then `img2imgStrength`; defaults to sd-cli 0.75.
  */

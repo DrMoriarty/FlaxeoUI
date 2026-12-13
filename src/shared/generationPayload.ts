@@ -196,6 +196,7 @@ export function buildGenerationPayload(
     // Video settings live in the setup (frames/fps/high-noise travel with the model).
     params.videoFrames = c.videoFrames
     params.fps = c.videoFps
+    params.videoFormat = c.videoFormat === 'gif' || c.videoFormat === 'webm' ? c.videoFormat : 'mp4'
     if (c.highNoiseDiffusionModel) {
       params.highNoiseSteps = c.highNoiseSteps
       params.highNoiseCfg = c.highNoiseCfg

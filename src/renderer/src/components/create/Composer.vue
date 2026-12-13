@@ -84,6 +84,12 @@ const MODES = [
   { value: 'video', label: 'Video' }
 ]
 
+const VIDEO_FORMATS = [
+  { value: 'mp4', label: 'MP4' },
+  { value: 'gif', label: 'GIF' },
+  { value: 'webm', label: 'WEBM' }
+]
+
 interface RoleInfo {
   value: InputRole
   label: string
@@ -477,6 +483,15 @@ defineExpose({ focus, reuse, addFiles })
           v-else
           class="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] hover:bg-accent"
         >
+          <span class="sr-only">Video format</span>
+          <Select
+            :model-value="setup.videoFormat || 'mp4'"
+            :options="VIDEO_FORMATS"
+            size="sm"
+            v-tip="'Output container — MP4 needs FFmpeg, GIF/WEBM do not'"
+            class="!h-7 !w-16 !border-0 !bg-transparent !px-1"
+            @update:model-value="emit('updateSetup', { videoFormat: $event })"
+          />
           <input
             type="number"
             min="1"

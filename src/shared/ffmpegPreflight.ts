@@ -1,11 +1,12 @@
 /**
- * Video-output preflight: sd-cli muxes every video job into .mp4 through
- * FFmpeg (media_io.cpp). Without an FFmpeg binary in the environment that
- * spawns sd-cli, the whole GPU pipeline runs (often minutes) and only the
- * final save fails with "media I/O failed" — all work lost. The server
- * therefore probes FFmpeg *before* scheduling GPU work. This module holds
- * the testable decision logic; `src/server/ffmpeg.ts` performs the actual
- * process probe and calls assertFfmpegAvailable() with its result.
+ * Video-output preflight: sd-cli muxes .mp4 video output through FFmpeg
+ * (media_io.cpp) — gif/webm output is written natively and needs no FFmpeg.
+ * Without an FFmpeg binary in the environment that spawns sd-cli, an mp4
+ * job's whole GPU pipeline runs (often minutes) and only the final save
+ * fails with "media I/O failed" — all work lost. The server therefore
+ * probes FFmpeg *before* scheduling GPU work for mp4 jobs. This module
+ * holds the testable decision logic; `src/server/ffmpeg.ts` performs the
+ * actual process probe and calls assertFfmpegAvailable() with its result.
  */
 
 export const FFMPEG_REQUIRED_ERROR = 'FFMPEG_REQUIRED'

@@ -123,6 +123,8 @@ export interface ModelSetupFields {
   videoMode: boolean
   videoFrames: number
   videoFps: number
+  /** Output container for video jobs: mp4 (FFmpeg-muxed), gif, or webm */
+  videoFormat: string
   temporalTiling: boolean
   highNoiseSteps: number
   highNoiseCfg: number
@@ -270,6 +272,7 @@ export const DEFAULT_SETUP: ModelSetupFields = {
   videoMode: false,
   videoFrames: 33,
   videoFps: 24,
+  videoFormat: 'mp4',
   temporalTiling: false,
   highNoiseSteps: 8,
   highNoiseCfg: 3.5,

@@ -10,7 +10,9 @@ import {
   addOptionalArgs,
   pushArg,
   pushNumericArg,
-  resolveInpaintStrength
+  resolveInpaintStrength,
+  resolveVideoOutputFormat,
+  videoOutputFilename
 } from './sdArgHelpers.ts'
 
 function flagValue(args: string[], flag: string): string | undefined {
@@ -205,6 +207,53 @@ describe('golden: video args', () => {
     assert.equal(flagValue(args, '--vace-strength'), '1')
     assert.equal(flagValue(args, '-W'), '832')
     assert.equal(flagValue(args, '-H'), '480')
+  })
+})
+
+describe('golden: video output format', () => {
+  /** Mirror of runVideoJob's filename → addGenerationArgs `-o` path. */
+  function videoArgs(body: Record<string, unknown>): string[] {
+    const format = resolveVideoOutputFormat(body)
+    const filename = videoOutputFilename('video', 123, format)
+    const args: string[] = ['-M', 'vid_gen']
+    addGenerationArgs(args, body, `/tmp/out/${filename}`, {
+      width: 832,
+      height: 480,
+      cfg: 6,
+      multiple: 16
+    })
+    return args
+  }
+
+  it('gif format produces a .gif -o path', () => {
+    const args = videoArgs({
+      prompt: 'a fish',
+      videoFormat: 'gif',
+      videoFrames: 33,
+      fps: 24
+    })
+    assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.gif')
+  })
+
+  it('webm format produces a .webm -o path', () => {
+    const args = videoArgs({
+      prompt: 'a fish',
+      videoFormat: 'webm',
+      videoFrames: 33,
+      fps: 24
+    })
+    assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.webm')
+  })
+
+  it('missing, unknown or non-gif/webm values stay on the mp4 default', () => {
+    assert.equal(resolveVideoOutputFormat({}), 'mp4')
+    assert.equal(resolveVideoOutputFormat({ videoFormat: '' }), 'mp4')
+    assert.equal(resolveVideoOutputFormat({ videoFormat: 'avi' }), 'mp4')
+    assert.equal(resolveVideoOutputFormat({ videoFormat: 42 }), 'mp4')
+    assert.equal(resolveVideoOutputFormat({ video_format: 'gif' }), 'gif')
+    assert.equal(resolveVideoOutputFormat({ videoFormat: ' GIF ' }), 'gif')
+    const args = videoArgs({ prompt: 'a fish' })
+    assert.equal(flagValue(args, '-o'), '/tmp/out/video_123.mp4')
   })
 })
 
