@@ -47,6 +47,7 @@ import {
   resolveInpaintStrength
 } from '../../shared/sdArgHelpers'
 import { requestOwner } from '../members'
+import { ensureFfmpegAvailable } from '../ffmpeg'
 import { cachedHelp, getCapabilities } from '../capabilitiesCache'
 import { checkArgValues } from '../../shared/sdOptionCatalog'
 import { runOnLoadedModel, stopLoadedModel } from '../loadedModel'
@@ -1049,6 +1050,9 @@ export async function runVideoJob(
   req: UploadRequest | null,
   opts: JobOptions
 ): Promise<JobResult> {
+  // Preflight before any GPU work: sd-cli muxes mp4 through FFmpeg, so a
+  // missing FFmpeg would otherwise surface only at save time (~minutes later).
+  await ensureFfmpegAvailable()
   const filename = `${opts.prefix || 'video'}_${Date.now()}.mp4`
   const outputPath = path.join(ctx.paths.outputDir, filename)
   const { args, tempFiles } = buildVideoArgs(ctx, body, req || ({} as UploadRequest), outputPath)

@@ -31,6 +31,15 @@ describe('humanizeCliError', () => {
     assert.equal(result.title, 'VAE missing or failed')
   })
 
+  it('maps the FFmpeg video preflight rejection', () => {
+    const result = humanizeCliError(
+      'FFMPEG_REQUIRED: FFmpeg is required for mp4 video output — install it (e.g. `sudo apt install ffmpeg`)'
+    )
+    assert.equal(result.title, 'FFmpeg is required')
+    assert.match(result.detail, /FFmpeg is required for mp4 video output/)
+    assert.match(result.hint || '', /no GPU time/i)
+  })
+
   it('maps cancel', () => {
     const result = humanizeCliError('Cancelled by SIGTERM')
     assert.equal(result.title, 'Cancelled')
