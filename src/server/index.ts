@@ -1,4 +1,4 @@
-import express from 'express'
+import express, { type NextFunction, type Request, type Response } from 'express'
 import path from 'path'
 import { createContext } from './context'
 import { findAvailablePort } from './utils'
@@ -13,6 +13,7 @@ import { registerHubRoutes } from './routes/hub'
 import { createLanSecurity } from './lanSecurity'
 import {
   readRendererSnapshotAsset,
+  rendererManifestSignature,
   validateRendererSnapshot,
   type ValidatedRendererSnapshot
 } from '../shared/rendererSnapshot'
@@ -29,6 +30,9 @@ app.use('/output', express.static(ctx.paths.outputDir))
 
 let rendererSnapshot: ValidatedRendererSnapshot | null = null
 const rendererRoot = path.resolve(__dirname, '..', 'renderer')
+let rendererSignature: string | null = null
+let rendererRefresh: Promise<void> | null = null
+let rendererRefreshFailedAt = 0
 try {
   rendererSnapshot = validateRendererSnapshot(rendererRoot)
   ctx.state.lanWebReady = true
@@ -36,6 +40,55 @@ try {
 } catch (error) {
   console.error('[Server] LAN renderer unavailable:', error)
 }
+rendererSignature = rendererSnapshot ? rendererManifestSignature(rendererRoot) : null
+
+/**
+ * A rebuild replaces `out/renderer` while this process keeps running; the
+ * validated snapshot holds all asset contents in memory, so without a refresh
+ * the LAN/browser UI would serve the previous build until the server restarts.
+ * Re-validate when the manifest on disk changes; if the refresh fails (build
+ * still in progress), keep serving the last good snapshot.
+ */
+function refreshRendererSnapshot(): Promise<void> {
+  rendererRefresh ??= (async () => {
+    try {
+      const next = validateRendererSnapshot(rendererRoot)
+      rendererSnapshot = next
+      ctx.state.lanWebReady = true
+      rendererSignature = rendererManifestSignature(rendererRoot)
+      console.log(`[Server] Reloaded LAN renderer: ${next.buildId}`)
+    } catch {
+      rendererRefreshFailedAt = Date.now()
+    } finally {
+      rendererRefresh = null
+    }
+  })()
+  return rendererRefresh
+}
+
+async function serveRendererSnapshot(request: Request, response: Response, next: NextFunction) {
+  if (!rendererSnapshot || !['GET', 'HEAD'].includes(request.method)) return next()
+  if (
+    request.path.toLowerCase().startsWith('/api') ||
+    request.path.toLowerCase().startsWith('/output')
+  )
+    return next()
+
+  const signature = rendererManifestSignature(rendererRoot)
+  if (signature !== rendererSignature && Date.now() - rendererRefreshFailedAt > 2000) {
+    await refreshRendererSnapshot()
+  }
+  if (!rendererSnapshot) return next()
+  try {
+    const body = readRendererSnapshotAsset(rendererSnapshot, request.path)
+    response.type(path.extname(request.path === '/' ? 'index.html' : request.path))
+    response.send(request.method === 'HEAD' ? undefined : body)
+  } catch {
+    next()
+  }
+}
+
+app.use(serveRendererSnapshot)
 
 registerCoreRoutes(app, ctx)
 registerGenerationRoutes(app, ctx)
@@ -45,22 +98,6 @@ registerNetworkRoutes(app, ctx)
 registerLibraryRoutes(app, ctx)
 registerWorkflowRoutes(app, ctx)
 registerHubRoutes(app, ctx)
-
-app.use((request, response, next) => {
-  if (!rendererSnapshot || !['GET', 'HEAD'].includes(request.method)) return next()
-  if (
-    request.path.toLowerCase().startsWith('/api') ||
-    request.path.toLowerCase().startsWith('/output')
-  )
-    return next()
-  try {
-    const body = readRendererSnapshotAsset(rendererSnapshot, request.path)
-    response.type(path.extname(request.path === '/' ? 'index.html' : request.path))
-    response.send(request.method === 'HEAD' ? undefined : body)
-  } catch {
-    next()
-  }
-})
 
 console.log('[Server] Initializing...')
 const keepAlive = setInterval(() => undefined, 1000)

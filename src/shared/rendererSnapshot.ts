@@ -367,6 +367,21 @@ export function validateRendererSnapshot(
   return snapshot
 }
 
+/**
+ * Cheap fingerprint of the on-disk snapshot manifest, used by the server to
+ * notice that a rebuild replaced `out/renderer` while the process was running
+ * (the validated snapshot caches all asset contents in memory, so without this
+ * check a server started before a build serves the old build forever).
+ */
+export function rendererManifestSignature(root: string): string | null {
+  try {
+    const stat = fs.statSync(path.join(root, RENDERER_SNAPSHOT_MANIFEST))
+    return `${stat.size}:${stat.mtimeMs}`
+  } catch {
+    return null
+  }
+}
+
 export function readRendererSnapshotAsset(
   snapshot: ValidatedRendererSnapshot,
   requestPath: string

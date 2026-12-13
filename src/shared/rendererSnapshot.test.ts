@@ -8,6 +8,7 @@ import {
   readRendererSnapshotAsset,
   RendererSnapshotError,
   RENDERER_SNAPSHOT_MANIFEST,
+  rendererManifestSignature,
   validateRendererSnapshot
 } from './rendererSnapshot.ts'
 
@@ -190,6 +191,38 @@ describe('renderer snapshot manifests', () => {
       () => readRendererSnapshotAsset(snapshot, '/fallback.html'),
       expectSnapshotError('MISSING_ASSET')
     )
+  })
+
+  it('detects a manifest rebuild through its signature and serves a fresh snapshot', (t) => {
+    const root = createRenderer()
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+
+    generateRendererSnapshotManifest(root, 'signature-1')
+    const before = rendererManifestSignature(root)
+    assert.ok(before)
+
+    const snapshot = validateRendererSnapshot(root)
+    assert.equal(readRendererSnapshotAsset(snapshot, '/').toString().includes('app.css'), true)
+
+    // Simulate a rebuild: different content on disk, new manifest.
+    fs.writeFileSync(path.join(root, 'assets', 'app.css'), 'body { color: #456; }')
+    generateRendererSnapshotManifest(root, 'signature-2')
+    const after = rendererManifestSignature(root)
+    assert.ok(after)
+    assert.notEqual(before, after)
+
+    const refreshed = validateRendererSnapshot(root)
+    assert.equal(refreshed.buildId, 'signature-2')
+    assert.equal(
+      readRendererSnapshotAsset(refreshed, '/assets/app.css').toString(),
+      'body { color: #456; }'
+    )
+  })
+
+  it('reports a null signature when the manifest is missing', (t) => {
+    const root = createRenderer()
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+    assert.equal(rendererManifestSignature(root), null)
   })
 
   it('rejects renderer symlinks instead of following them outside the root', (t) => {
