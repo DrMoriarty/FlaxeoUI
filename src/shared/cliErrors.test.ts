@@ -87,6 +87,25 @@ describe('humanizeCliError', () => {
     const result = humanizeCliError('failed to load lora anima.safetensors')
     assert.equal(result.title, 'LoRA load failed')
   })
+
+  it('maps a no-op upscale (model failed to load, image written unchanged)', () => {
+    const result = humanizeCliError(
+      'UPSCALE_MODEL_FAILED: Upscale model failed to load — the output is identical to the input. ' +
+        'The model may use an unsupported architecture (sd.cpp supports ESRGAN-format models). ' +
+        '(load_upscale_model: unable to load model from models/upscale/4x-UltraSharpV2.pth)'
+    )
+    assert.equal(result.title, 'Upscale model failed to load')
+    assert.match(result.detail, /unchanged/i)
+    assert.match(result.hint || '', /ESRGAN/i)
+  })
+
+  it('keeps the no-op upscale case ahead of the generic missing-model text', () => {
+    // The raw log line mentions models/upscale — it must not become "Upscale model missing"
+    const result = humanizeCliError(
+      'UPSCALE_MODEL_FAILED: load_upscale_model: unable to load model from models/upscale/bad.pth'
+    )
+    assert.equal(result.title, 'Upscale model failed to load')
+  })
 })
 
 describe('missing backend binary', () => {

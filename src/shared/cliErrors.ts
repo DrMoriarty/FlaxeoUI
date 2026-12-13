@@ -49,6 +49,17 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
+  // sd-cli exits 0 even when --upscale-model cannot load: it logs a warning,
+  // writes the input image unchanged and reports success. The server detects
+  // that no-op (log sniff + identical dimensions) and tags it UPSCALE_MODEL_FAILED.
+  if (/UPSCALE_MODEL_FAILED|upscale model failed to load|identical to the input/i.test(text)) {
+    return {
+      title: 'Upscale model failed to load',
+      detail: 'sd.cpp could not load this upscale model and wrote the input image unchanged.',
+      hint: 'Use an ESRGAN-format model (.pth or .gguf) under models/upscale — unsupported architectures (e.g. DAT) are skipped silently.'
+    }
+  }
+
   if (/UPSCALE_MODEL_REQUIRED|upscale model required|models[/\\]upscale/i.test(text)) {
     return {
       title: 'Upscale model missing',

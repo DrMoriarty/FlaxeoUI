@@ -51,6 +51,7 @@ import { cachedHelp, getCapabilities } from '../capabilitiesCache'
 import { checkArgValues } from '../../shared/sdOptionCatalog'
 import { runOnLoadedModel, stopLoadedModel } from '../loadedModel'
 import {
+  loadSharp,
   planCliImageOutput,
   publishCliImageOutputs,
   watchCliImageOutputs,
@@ -1092,17 +1093,83 @@ export async function runUpscaleJob(
   args.push('-v')
 
   try {
+    const logStart = ctx.state.serverLogs.length
     const result = await runCli(ctx, args, opts.label, opts.stage, jobOwner(ctx))
     if (result.cancelled) {
       removeStage(imagePlan)
       return { cancelled: true, filenames: [] }
     }
+    const failedLine = findUpscaleLoadFailureLine(ctx, upscaleModel, logStart)
+    if (failedLine) throw new Error(`${UPSCALE_NO_OP_MESSAGE} (${failedLine})`)
+    await assertUpscaleChangedImage(imagePlan.cliOutputPath, sourcePath)
     const filenames = await publishCliImageOutputs(ctx, imagePlan)
     if (!filenames.length) throw new Error('Upscale failed - no output file')
     return { cancelled: false, filenames }
   } catch (error) {
     removeStage(imagePlan)
+    // A no-op upscale leaves the input image copied to the output — drop it so
+    // the gallery never shows the "result" the error just complained about.
+    try {
+      if (fs.existsSync(imagePlan.cliOutputPath)) fs.unlinkSync(imagePlan.cliOutputPath)
+    } catch {
+      /* ignore */
+    }
     throw error
+  }
+}
+
+const UPSCALE_NO_OP_MESSAGE =
+  'UPSCALE_MODEL_FAILED: Upscale model failed to load — the output is identical to the input. ' +
+  'The model may use an unsupported architecture (sd.cpp supports ESRGAN-format models).'
+
+/**
+ * sd-cli exits 0 and still copies the input to the output when --upscale-model
+ * cannot load — the only trace is a warning on stdout/stderr. Scan the run's
+ * log slice for a load-failure line that mentions the upscale model file.
+ */
+function findUpscaleLoadFailureLine(
+  ctx: AppContext,
+  upscaleModel: string,
+  logStart: number
+): string {
+  const name = path.basename(upscaleModel)
+  const stem = name.replace(/\.[^.]+$/, '')
+  const text = ctx.state.serverLogs.slice(logStart).join('').replace(/\r/g, '')
+  for (const line of text.split('\n')) {
+    if (
+      /unable to load|could not load|failed to load|unsupported|invalid arch/i.test(line) &&
+      (line.includes(name) || line.includes(stem) || /upscale/i.test(line))
+    ) {
+      return line.trim()
+    }
+  }
+  return ''
+}
+
+/**
+ * Backstop when the warning text is not recognized: a real upscale always
+ * changes the pixel dimensions. Equal width AND height means the model never
+ * ran. Image read failures (sharp unavailable / exotic codec) are not fatal.
+ */
+async function assertUpscaleChangedImage(outputPath: string, sourcePath: string): Promise<void> {
+  const sharp = loadSharp()
+  if (!sharp) return
+  try {
+    const [outputMeta, sourceMeta] = await Promise.all([
+      sharp(outputPath).metadata(),
+      sharp(sourcePath).metadata()
+    ])
+    if (
+      outputMeta.width &&
+      outputMeta.height &&
+      outputMeta.width === sourceMeta.width &&
+      outputMeta.height === sourceMeta.height
+    ) {
+      throw new Error(UPSCALE_NO_OP_MESSAGE)
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('UPSCALE_MODEL_FAILED')) throw error
+    // Otherwise: image inspection failed — rely on the log sniff alone.
   }
 }
 
