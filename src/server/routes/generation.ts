@@ -48,7 +48,7 @@ import {
   resolveVideoOutputFormat,
   videoOutputFilename
 } from '../../shared/sdArgHelpers'
-import { requestOwner } from '../members'
+import { requestOwner, isDesktopOrAdmin } from '../members'
 import { ensureFfmpegAvailable } from '../ffmpeg'
 import { cachedHelp, getCapabilities } from '../capabilitiesCache'
 import { checkArgValues } from '../../shared/sdOptionCatalog'
@@ -1488,6 +1488,7 @@ export function registerGenerationRoutes(app: Express, ctx: AppContext): void {
   })
 
   app.post('/api/convert', async (req, res) => {
+    if (!isDesktopOrAdmin(res)) return res.status(403).json({ error: 'Desktop only' })
     if (!ensureCliIdle(ctx, res)) return
     ctx.state.cliCancelRequested = false
 

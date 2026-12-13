@@ -32,7 +32,6 @@ const REMOTE_HIDDEN_NON_ADMIN = new Set([
   'action-gallery-folder'
 ])
 const REMOTE_HIDDEN_ADMIN = new Set([
-  'nav-quantize',
   'settings-sharing',
   'settings-storage',
   'action-models-folder',

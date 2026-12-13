@@ -88,6 +88,11 @@ const STATIC_ENDPOINTS = new Map<string, LanEndpointClass>([
   ['POST /api/models/download', 'admin'],
   ['GET /api/downloads', 'admin'],
 
+  // Model quantization rewrites files under models/ — desktop or an
+  // admin-level paired session (mirrored by the isDesktopOrAdmin guard in
+  // routes/generation.ts).
+  ['POST /api/convert', 'admin'],
+
   // Read-only engine probes that feed the admin's engine management UI
   // (release list, host detection, capability flags, GPU device listing).
   ['GET /api/backend/releases', 'admin'],

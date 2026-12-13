@@ -178,7 +178,6 @@ describe('LAN endpoint policy', () => {
       ['POST', '/api/backend/detect'],
       ['POST', '/api/backend/devices'],
       ['POST', '/api/downloads/clear-completed'],
-      ['POST', '/api/convert'],
       ['GET', '/api/file'],
       ['POST', '/api/open-folder'],
       ['GET', '/api/network/status'],
@@ -212,10 +211,13 @@ describe('LAN endpoint policy', () => {
     assert.equal(allowedAt('control', 'GET', '/api/gallery'), true)
     assert.equal(allowedAt('control', 'POST', '/api/stop'), true)
     assert.equal(allowedAt('control', 'GET', '/api/backend/config'), false)
+    // Quantization is admin-level: model conversion rewrites files under models/.
+    assert.equal(allowedAt('control', 'POST', '/api/convert'), false)
     assert.equal(allowedAt('admin', 'GET', '/api/models'), true)
     assert.equal(allowedAt('admin', 'GET', '/api/gallery'), true)
     assert.equal(allowedAt('admin', 'POST', '/api/stop'), true)
     assert.equal(allowedAt('admin', 'GET', '/api/backend/config'), true)
+    assert.equal(allowedAt('admin', 'POST', '/api/convert'), true)
   })
 
   it('returns actionable deny decisions for middleware', () => {

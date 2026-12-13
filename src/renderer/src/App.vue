@@ -200,9 +200,9 @@ function redirectUnauthorizedRemoteRoute(): void {
   if (!isRemote || remoteAuthBlocked.value) return
   const name = route.name as string
   if (
-    // Quantization needs desktop-only endpoints regardless of the access level.
-    name === 'Quantization' ||
-    (['Models', 'Settings'].includes(name) && !canAdmin.value) ||
+    // Quantization runs entirely through POST /api/convert, which the LAN
+    // policy exposes to desktop and admin-level sessions only.
+    (['Models', 'Settings', 'Quantization'].includes(name) && !canAdmin.value) ||
     (name === 'Assets' && !canViewGallery.value)
   ) {
     void router.replace('/create')
