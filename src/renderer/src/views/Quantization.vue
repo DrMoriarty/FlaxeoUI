@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useModels } from '@/composables/useModels'
 import { apiPost } from '@/services/api'
 import { useToast } from '@/composables/useToast'
@@ -7,6 +8,7 @@ import { Binary, ArrowUp, X, CheckCircle2, RefreshCw } from '@/lib/icons'
 import Select from '@/components/ui/Select.vue'
 
 const toast = useToast()
+const route = useRoute()
 const { models, fetchModels } = useModels()
 
 // Form state
@@ -171,9 +173,34 @@ function resetConversionError(): void {
   conversionResult.value = null
 }
 
+/**
+ * Deep-link support: Models → Downloaded rows link here with
+ * ?category=<category>&file=<name>. Once the model list is loaded, prefill
+ * the source select when the pair matches an existing option; otherwise
+ * leave the form empty as usual.
+ */
+async function applyQueryPrefill(): Promise<void> {
+  const category = typeof route.query.category === 'string' ? route.query.category : ''
+  const file = typeof route.query.file === 'string' ? route.query.file : ''
+  if (!category || !file) return
+  const value = `${category}/${file}`
+  const hasOption = () => sourceModelOptions.value.some((option) => option.value === value)
+  // Models load on mount — if the option isn't there yet, give the fetch a chance
+  if (!hasOption()) await fetchModels()
+  if (hasOption()) sourceModel.value = value
+}
+
 onMounted(() => {
-  fetchModels()
+  void fetchModels().then(applyQueryPrefill)
 })
+
+// Same route, different query (e.g. quantizing another model straight from Models)
+watch(
+  () => [route.query.category, route.query.file],
+  () => {
+    void applyQueryPrefill()
+  }
+)
 </script>
 
 <template>

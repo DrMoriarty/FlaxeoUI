@@ -304,6 +304,25 @@ function openModelsFolder(): void {
   window.electronAPI?.openModelsFolder()
 }
 
+/** Categories the /api/convert (quantize) endpoint accepts */
+const QUANTIZE_CATEGORIES = new Set([
+  'diffusion',
+  'uncond_diffusion',
+  'vae',
+  'llm',
+  't5xxl',
+  'clip',
+  'clip_vision'
+])
+
+function canQuantize(category: string, name: string): boolean {
+  return QUANTIZE_CATEGORIES.has(category) && name.endsWith('.safetensors')
+}
+
+function quantizeFile(category: string, name: string): void {
+  void router.push({ name: 'Quantization', query: { category, file: name } })
+}
+
 /* ---------------------------- Add from URL ---------------------------- */
 
 const urlForm = ref({ url: '', category: 'loras', filename: '', label: '' })
@@ -1021,6 +1040,14 @@ onActivated(() => {
               @click="useFile(file)"
             >
               Use
+            </button>
+            <button
+              v-if="canQuantize(group.category, file.name)"
+              type="button"
+              class="inline-flex h-7 shrink-0 items-center rounded-full border border-border/70 px-3 text-xs font-medium hover:bg-accent"
+              @click="quantizeFile(group.category, file.name)"
+            >
+              Quantize
             </button>
           </li>
         </ul>
