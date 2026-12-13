@@ -313,6 +313,13 @@ const urlError = computed(() => {
   return ''
 })
 
+const urlQueued = computed(() =>
+  downloads.isQueued({
+    category: urlForm.value.category,
+    filename: urlForm.value.filename.trim()
+  })
+)
+
 async function addFromUrl(): Promise<void> {
   const form = urlForm.value
   if (!form.url.trim() || urlError.value) return
@@ -323,14 +330,13 @@ async function addFromUrl(): Promise<void> {
     url: form.url.trim(),
     required: true
   }
-  const result = await downloads.downloadFiles([file])
-  if (result.ok) {
-    toast.success(`Downloaded ${file.filename}`)
+  const result = await downloads.downloadFiles([file], () => {
+    toast.success(`Added to download queue: ${file.filename}`)
     urlForm.value = { url: '', category: form.category, filename: '', label: '' }
     void loadFiles()
-  } else {
+  })
+  if (result.failed)
     toast.error(downloads.fileStatus.value[downloadKey(file)] || 'Download failed')
-  }
 }
 
 /* ---------------------------- HF access token ---------------------------- */
@@ -1028,11 +1034,15 @@ onActivated(() => {
         <button
           type="submit"
           :disabled="
-            !urlForm.url.trim() || !urlForm.filename.trim() || !!urlError || !canAdmin
+            !urlForm.url.trim() ||
+            !urlForm.filename.trim() ||
+            !!urlError ||
+            !canAdmin ||
+            urlQueued
           "
           class="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-medium text-background disabled:opacity-40"
         >
-          <Download class="size-4" /> Download
+          <Download class="size-4" /> {{ urlQueued ? 'Queued' : 'Download' }}
         </button>
         <p v-if="!canAdmin" class="text-xs text-muted-foreground">
           Downloads can only be started on the desktop app.

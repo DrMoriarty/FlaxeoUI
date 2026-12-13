@@ -59,12 +59,20 @@ async function downloadOne(file: HubFile): Promise<boolean> {
 export function useModelDownloads() {
   const { fetchModels } = useModels()
 
-  /** Queue files (one transfer at a time); resolves when this batch is done. */
-  async function downloadFiles(files: HubFile[]): Promise<{ ok: number; failed: number }> {
+  /**
+   * Queue files (one transfer at a time); resolves when this batch is done.
+   * `onQueued` fires the moment each file is accepted into the queue (before
+   * the transfer finishes) — for immediate UI feedback.
+   */
+  async function downloadFiles(
+    files: HubFile[],
+    onQueued?: (file: HubFile) => void
+  ): Promise<{ ok: number; failed: number }> {
     const batch = files.filter((f) => !queue.value.includes(downloadKey(f)))
     batch.forEach((f) => {
       queue.value.push(downloadKey(f))
       fileStatus.value[downloadKey(f)] = 'Queued'
+      onQueued?.(f)
     })
     // Another batch is running: wait until our files leave the queue
     while (running.value) await new Promise((r) => setTimeout(r, 500))
@@ -88,7 +96,8 @@ export function useModelDownloads() {
     fileStatus,
     failed,
     busy: computed(() => running.value || queue.value.length > 0),
-    isQueued: (file: HubFile) => queue.value.includes(downloadKey(file)),
+    isQueued: (file: Pick<HubFile, 'category' | 'filename'>) =>
+      queue.value.includes(downloadKey(file)),
     downloadFiles
   }
 }
