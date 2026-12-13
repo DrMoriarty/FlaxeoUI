@@ -166,7 +166,9 @@ export function buildGenerationPayload(
     imgCfgScale: c.imgCfgScale,
     extraSampleArgs: c.extraSampleArgs || undefined,
     extraTilingArgs: c.extraTilingArgs || undefined,
-    upscaleModel: c.upscaleModel || undefined,
+    // No `upscaleModel` here on purpose: the upscaler only applies to the dedicated
+    // Upscale run (/api/upscale), which posts it directly. Attaching it to generate
+    // runs made every img2img edit load (and fail on) the upscale model silently.
     taesdModel: c.taesdModel || undefined,
     guidance: c.guidance || undefined,
     videoMode: c.videoMode || undefined,

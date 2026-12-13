@@ -619,8 +619,8 @@ function buildImageArgs(
     if (mask) args.push('--mask', mask)
   }
 
-  const upscaleModel = modelPath(ctx, 'upscale', firstString(body.upscaleModel))
-  if (upscaleModel) args.push('--upscale-model', upscaleModel)
+  // NOTE: no `--upscale-model` here — the upscaler belongs to the dedicated
+  // `-M upscale` run (`runUpscaleJob`), not to generate/img2img invocations.
   const taesdModel = modelPath(ctx, 'taesd', firstString(body.taesdModel))
   if (taesdModel) args.push('--taesd', taesdModel)
   appendLivePreviewArgs(ctx, args, body)
