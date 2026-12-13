@@ -639,7 +639,7 @@ onActivated(() => {
                   </p>
                 </div>
                 <span
-                  class="shrink-0 rounded-full px-2 py-0.5 text-[0.7rem] font-medium"
+                  class="-mr-3.5 shrink-0 rounded-full px-2 py-0.5 text-[0.7rem] font-medium"
                   :class="READY_STYLE[readiness[f.id]]"
                 >
                   {{ READY_LABEL[readiness[f.id]] }}
@@ -655,7 +655,7 @@ onActivated(() => {
                   v-if="
                     resourceBadges[f.id].sizeGb != null || resourceBadges[f.id].minVramGb != null
                   "
-                  class="flex shrink-0 items-center gap-1"
+                  class="-mr-3.5 flex shrink-0 items-center gap-1"
                 >
                   <span
                     v-if="resourceBadges[f.id].sizeGb != null"
