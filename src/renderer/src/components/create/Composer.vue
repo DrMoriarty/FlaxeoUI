@@ -441,7 +441,7 @@ defineExpose({ focus, reuse, addFiles })
 
     <div class="flex items-center gap-2 px-2 pb-2 pt-1.5">
       <div
-        class="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [&>*]:shrink-0"
+        class="no-scrollbar flex min-w-0 flex-1 flex-wrap items-center gap-x-0.5 gap-y-1 overflow-x-auto [&>*]:shrink-0"
       >
         <SegmentedControl
           :model-value="mode"
