@@ -17,10 +17,13 @@ import {
   civitaiCategory,
   guessCategory,
   hfSocialThumbnail,
+  hubSearchStats,
+  isCompatibleRepo,
   isRepoId,
   pickFamilyRepo,
   readmeImage,
   type FamilyImage,
+  type HfSearchModel,
   type HubItem
 } from '../../shared/modelHub'
 
@@ -99,31 +102,41 @@ async function resolveFamilyImage(ctx: AppContext, familyId: string): Promise<Fa
 
 /* --------------------------------- Search --------------------------------- */
 
-interface HfModel {
-  id: string
-  downloads?: number
-  likes?: number
-  tags?: string[]
-  pipeline_tag?: string
+function hfModelsUrl(base: URLSearchParams, filter: string, limit: number): string {
+  const params = new URLSearchParams(base)
+  if (filter) params.set('filter', filter)
+  params.set('limit', String(limit))
+  return `https://huggingface.co/api/models?${params}`
 }
 
-async function searchHuggingFace(q: string): Promise<HubItem[]> {
-  const params = new URLSearchParams({
+interface HubSearchPayload {
+  items: HubItem[]
+  /** Repos the Hugging Face search returned */
+  found: number
+  /** Of those, how many the compatibility filters dropped */
+  filteredOut: number
+}
+
+async function searchHuggingFace(q: string): Promise<HubSearchPayload> {
+  const base = new URLSearchParams({
     search: q,
     sort: 'downloads',
     direction: '-1',
-    limit: '30',
     full: 'false'
   })
   // Only repos with weights sd.cpp reads: GGUF or diffusers-style single files.
-  const [gguf, single] = await Promise.all([
-    getJson<HfModel[]>(`https://huggingface.co/api/models?${params}&filter=gguf`),
-    getJson<HfModel[]>(`https://huggingface.co/api/models?${params}&filter=diffusion-single-file`)
+  const [gguf, single, all] = await Promise.all([
+    getJson<HfSearchModel[]>(hfModelsUrl(base, 'gguf', 30)),
+    getJson<HfSearchModel[]>(hfModelsUrl(base, 'diffusion-single-file', 30)),
+    // The same search without filters: how much Hugging Face actually found, and how
+    // much of that the compatibility filters drop — the page reports both numbers.
+    getJson<HfSearchModel[]>(hfModelsUrl(base, '', 100))
   ])
+  const { found, filteredOut } = hubSearchStats(all)
   const seen = new Set<string>()
-  return [...gguf, ...single]
-    .filter((m) => !seen.has(m.id) && seen.add(m.id))
-    .filter((m) => !m.pipeline_tag || /image|video/.test(m.pipeline_tag))
+  const items = [...gguf, ...single, ...all]
+    .filter((m) => m?.id && !seen.has(m.id) && seen.add(m.id))
+    .filter(isCompatibleRepo)
     .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
     .slice(0, 30)
     .map((m) => {
@@ -146,6 +159,7 @@ async function searchHuggingFace(q: string): Promise<HubItem[]> {
         baseModel: base
       } satisfies HubItem
     })
+  return { items, found, filteredOut }
 }
 
 interface CivitaiModel {
@@ -233,14 +247,14 @@ export function registerHubRoutes(app: Express, ctx: AppContext): void {
     const source = req.query.source === 'civitai' ? 'civitai' : 'huggingface'
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : ''
     const type = typeof req.query.type === 'string' ? req.query.type : ''
-    if (source === 'huggingface' && !q) return res.json({ items: [] })
+    if (source === 'huggingface' && !q) return res.json({ items: [], found: 0, filteredOut: 0 })
     try {
       const token = ctx.state.backendConfig.civitaiToken
-      const items =
-        source === 'civitai'
-          ? await searchCivitai(q, type, typeof token === 'string' ? token : '')
-          : await searchHuggingFace(q)
-      res.json({ items })
+      if (source === 'civitai') {
+        const items = await searchCivitai(q, type, typeof token === 'string' ? token : '')
+        return res.json({ items })
+      }
+      res.json(await searchHuggingFace(q))
     } catch (error) {
       res.status(502).json({
         error: `Could not search ${source === 'civitai' ? 'Civitai' : 'Hugging Face'}: ${errorMessage(error)}`

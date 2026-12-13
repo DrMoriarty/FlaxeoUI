@@ -37,6 +37,8 @@ const civitaiType = ref('Checkpoint')
 const items = ref<HubItem[]>([])
 const loading = ref(false)
 const error = ref('')
+const found = ref(0)
+const filteredOut = ref(0)
 const selected = ref<HubItem | null>(null)
 const hfFiles = ref<HubFileEntry[]>([])
 const filesLoading = ref(false)
@@ -49,6 +51,8 @@ async function search(): Promise<void> {
   const seq = ++searchSeq
   error.value = ''
   selected.value = null
+  found.value = 0
+  filteredOut.value = 0
   if (source.value === 'huggingface' && !query.value.trim()) {
     items.value = []
     return
@@ -57,8 +61,14 @@ async function search(): Promise<void> {
   try {
     const params = new URLSearchParams({ source: source.value, q: query.value.trim() })
     if (source.value === 'civitai') params.set('type', civitaiType.value)
-    const data = await apiGet<{ items: HubItem[] }>(`/api/hub/search?${params}`)
-    if (seq === searchSeq) items.value = data.items
+    const data = await apiGet<{ items: HubItem[]; found?: number; filteredOut?: number }>(
+      `/api/hub/search?${params}`
+    )
+    if (seq === searchSeq) {
+      items.value = data.items
+      found.value = data.found || 0
+      filteredOut.value = data.filteredOut || 0
+    }
   } catch (e) {
     if (seq === searchSeq) {
       items.value = []
@@ -223,6 +233,9 @@ const count = (n: number): string =>
           </div>
         </button>
       </div>
+      <p v-if="filteredOut > 0" class="mt-3 text-xs text-muted-foreground">
+        Found {{ found }}, filtered {{ filteredOut }} as incompatible with the stack.
+      </p>
     </section>
 
     <aside

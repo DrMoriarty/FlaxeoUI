@@ -43,6 +43,44 @@ export interface FamilyImage {
   image: string
 }
 
+/* --------------------------- Hugging Face search --------------------------- */
+
+/** Raw repo entry in a Hugging Face /api/models response. */
+export interface HfSearchModel {
+  id: string
+  downloads?: number
+  likes?: number
+  tags?: string[]
+  pipeline_tag?: string
+}
+
+/**
+ * Repos sd.cpp can actually load: GGUF or diffusers-style single-file weights, and a
+ * pipeline that makes images or video (no pipeline_tag means the repo doesn't say).
+ */
+export function isCompatibleRepo(model: HfSearchModel): boolean {
+  const tags = model.tags || []
+  if (!tags.includes('gguf') && !tags.includes('diffusion-single-file')) return false
+  return !model.pipeline_tag || /image|video/.test(model.pipeline_tag)
+}
+
+export interface HubSearchStats {
+  /** Repos the Hugging Face search returned */
+  found: number
+  /** Of those, how many the compatibility filters dropped */
+  filteredOut: number
+}
+
+/** Counts a Hugging Face search response: everything found, and how much got filtered. */
+export function hubSearchStats(models: HfSearchModel[]): HubSearchStats {
+  const seen = new Set<string>()
+  const unique = models.filter((m) => m?.id && !seen.has(m.id) && seen.add(m.id))
+  return {
+    found: unique.length,
+    filteredOut: unique.reduce((n, m) => n + (isCompatibleRepo(m) ? 0 : 1), 0)
+  }
+}
+
 /** Files sd.cpp can load. */
 export const MODEL_FILE = /\.(safetensors|gguf|ckpt|pth|pt|bin)$/i
 

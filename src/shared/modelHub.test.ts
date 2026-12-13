@@ -6,6 +6,8 @@ import {
   pickForTier,
   quantSiblings,
   guessCategory,
+  hubSearchStats,
+  isCompatibleRepo,
   isRepoId,
   pickFamilyRepo,
   quantOf,
@@ -69,6 +71,45 @@ describe('model hub', () => {
     assert.equal(isRepoId('city96/FLUX.1-dev-gguf'), true)
     assert.equal(isRepoId('../etc/passwd'), false)
     assert.equal(isRepoId('a/b/c'), false)
+  })
+
+  it('decides which Hugging Face repos sd.cpp can load', () => {
+    assert.equal(isCompatibleRepo({ id: 'a/b', tags: ['gguf'] }), true)
+    assert.equal(isCompatibleRepo({ id: 'a/b', tags: ['diffusion-single-file'] }), true)
+    assert.equal(
+      isCompatibleRepo({ id: 'a/b', tags: ['gguf'], pipeline_tag: 'text-to-video' }),
+      true
+    )
+    // No weights sd.cpp reads, or a pipeline that makes neither images nor video
+    assert.equal(isCompatibleRepo({ id: 'a/b', tags: ['text-generation'] }), false)
+    assert.equal(isCompatibleRepo({ id: 'a/b', tags: ['gguf'], pipeline_tag: 'robotics' }), false)
+  })
+
+  it('counts a search response and what its compat filters drop', () => {
+    assert.deepEqual(
+      hubSearchStats([
+        { id: 'city96/FLUX.1-dev-gguf', tags: ['gguf'], pipeline_tag: 'text-to-image' },
+        { id: 'org/plain-diffusers', tags: ['diffusion'], pipeline_tag: 'text-to-image' }
+      ]),
+      { found: 2, filteredOut: 1 }
+    )
+    assert.deepEqual(
+      hubSearchStats([{ id: 'a/b', tags: ['gguf'], pipeline_tag: 'text-generation' }]),
+      { found: 1, filteredOut: 1 }
+    )
+    assert.deepEqual(hubSearchStats([{ id: 'a/b', tags: ['gguf'] }]), {
+      found: 1,
+      filteredOut: 0
+    })
+    // Duplicates across pages count once
+    assert.deepEqual(
+      hubSearchStats([
+        { id: 'a/b', tags: ['gguf'] },
+        { id: 'a/b', tags: ['gguf'] }
+      ]),
+      { found: 1, filteredOut: 0 }
+    )
+    assert.deepEqual(hubSearchStats([]), { found: 0, filteredOut: 0 })
   })
 })
 
