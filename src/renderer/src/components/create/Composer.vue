@@ -20,7 +20,7 @@ import {
   Upload,
   X
 } from '@/lib/icons'
-import SegmentedControl from '@/components/ui/SegmentedControl.vue'
+
 import Select from '@/components/ui/Select.vue'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import PromptPresetControls from '@/components/PromptPresetControls.vue'
@@ -444,14 +444,18 @@ defineExpose({ focus, reuse, addFiles })
       <div
         class="no-scrollbar flex min-w-0 flex-1 flex-wrap items-center gap-x-0.5 gap-y-1 overflow-x-auto [&>*]:shrink-0"
       >
-        <SegmentedControl
-          :model-value="mode"
-          :options="MODES"
-          size="sm"
-          aria-label="What to make"
-          class="mr-1"
-          @update:model-value="mode = $event as CreateMode"
-        />
+        <label
+          class="mr-1 inline-flex h-8 items-center rounded-md"
+        >
+          <span class="sr-only">What to make</span>
+          <Select
+            :model-value="mode"
+            :options="MODES"
+            size="sm"
+            class="!h-7 !w-24"
+            @update:model-value="mode = $event as CreateMode"
+          />
+        </label>
         <ModelPicker
           :setup="setup"
           :kind="mode === 'video' ? 'video' : mode === 'edit' ? 'edit' : 'image'"
