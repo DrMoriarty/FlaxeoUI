@@ -821,10 +821,22 @@ function buildVideoArgs(
   // Flow-shift is Wan/DiT; do not force it for AnimateDiff
   if (!motionPath) {
     const fsVal = body.flowShift ?? body.flow_shift
-    if (fsVal !== '' && fsVal != null && Number(fsVal) !== 0) {
-      args.push('--flow-shift', String(fsVal))
-    } else {
-      args.push('--flow-shift', '3.0')
+    const camel = Number(body.flowShift)
+    // addOptionalArgs() below already appends --flow-shift from body.flowShift,
+    // so only push here when that call will not (legacy snake_case key or the
+    // 3.0 default) — the UI-selected value must appear exactly once in argv.
+    const camelCovered =
+      body.flowShift !== '' &&
+      body.flowShift != null &&
+      body.flowShift !== false &&
+      Number.isFinite(camel) &&
+      camel !== 0
+    if (!camelCovered) {
+      if (fsVal !== '' && fsVal != null && Number(fsVal) !== 0) {
+        args.push('--flow-shift', String(fsVal))
+      } else {
+        args.push('--flow-shift', '3.0')
+      }
     }
   }
 
