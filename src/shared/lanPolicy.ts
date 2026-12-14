@@ -152,6 +152,19 @@ export function classifyLanEndpoint(method: unknown, path: unknown): LanEndpoint
     return null
   }
 
+  // Output thumbnails: /thumbs/<filename> (same filename shape as /output).
+  const thumbsMatch = /^\/thumbs\/([a-z0-9][a-z0-9._-]{0,127})$/.exec(path)
+  if (thumbsMatch) {
+    const filename = thumbsMatch[1]
+    if (
+      (method === 'GET' || method === 'HEAD') &&
+      !filename.includes('..') &&
+      /\.(?:png|jpe?g|webp|gif|avif)$/i.test(filename)
+    )
+      return 'generation'
+    return null
+  }
+
   // Model family pictures: /api/hub/family/<familyId>
   const familyMatch = /^\/api\/hub\/family\/([a-z0-9][a-z0-9.-]{0,62})$/.exec(path)
   if (familyMatch) return method === 'GET' ? 'generation' : null

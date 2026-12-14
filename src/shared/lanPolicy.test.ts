@@ -92,6 +92,22 @@ describe('LAN endpoint policy', () => {
     ])
   })
 
+  it('classifies thumbnail requests like output files', () => {
+    expectClass('generation', [
+      ['GET', '/thumbs/gen_1.webp'],
+      ['HEAD', '/thumbs/gen_1.png']
+    ])
+    assert.equal(classifyLanEndpoint('POST', '/thumbs/gen_1.webp'), null)
+    assert.equal(classifyLanEndpoint('GET', '/thumbs/video_1.mp4'), null)
+    // Traversal and encoded separators must never classify.
+    assert.equal(classifyLanEndpoint('GET', '/thumbs/../image.png'), null)
+    assert.equal(classifyLanEndpoint('GET', '/thumbs/..%2fimage.png'), null)
+    const thumbAllowed = (method: string, path: string, accessLevel: LanAccessLevel): boolean =>
+      isLanRequestAllowed({ method, path, paired: true, accessLevel })
+    assert.equal(thumbAllowed('GET', '/thumbs/gen_1.webp', 'generation'), true)
+    assert.equal(thumbAllowed('GET', '/thumbs/gen_1.webp', 'gallery'), true)
+  })
+
   it('adds gallery listing only at gallery level', () => {
     expectClass('gallery', [['GET', '/api/gallery']])
     assert.equal(classifyLanEndpoint('POST', '/api/gallery'), null)

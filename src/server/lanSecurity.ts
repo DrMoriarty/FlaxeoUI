@@ -494,7 +494,11 @@ export function createLanSecurity(app: Express, ctx: AppContext) {
       }
 
       const lowerPath = request.path.toLowerCase()
-      if (!lowerPath.startsWith('/api') && !lowerPath.startsWith('/output')) {
+      if (
+        !lowerPath.startsWith('/api') &&
+        !lowerPath.startsWith('/output') &&
+        !lowerPath.startsWith('/thumbs')
+      ) {
         next()
         return
       }

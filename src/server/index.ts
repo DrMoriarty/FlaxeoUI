@@ -10,6 +10,7 @@ import { registerNetworkRoutes, updateLocalNetworkUrl } from './routes/network'
 import { registerLibraryRoutes } from './routes/library'
 import { registerWorkflowRoutes } from './routes/workflows'
 import { registerHubRoutes } from './routes/hub'
+import { registerThumbnailRoutes } from './thumbnails'
 import { createLanSecurity } from './lanSecurity'
 import {
   readRendererSnapshotAsset,
@@ -27,6 +28,7 @@ const lanSecurity = createLanSecurity(app, ctx)
 app.use(express.json({ limit: '2mb' }))
 lanSecurity.installAuthorizationAndRoutes()
 app.use('/output', express.static(ctx.paths.outputDir))
+registerThumbnailRoutes(app, ctx)
 
 let rendererSnapshot: ValidatedRendererSnapshot | null = null
 const rendererRoot = path.resolve(__dirname, '..', 'renderer')
@@ -70,7 +72,8 @@ async function serveRendererSnapshot(request: Request, response: Response, next:
   if (!rendererSnapshot || !['GET', 'HEAD'].includes(request.method)) return next()
   if (
     request.path.toLowerCase().startsWith('/api') ||
-    request.path.toLowerCase().startsWith('/output')
+    request.path.toLowerCase().startsWith('/output') ||
+    request.path.toLowerCase().startsWith('/thumbs')
   )
     return next()
 
