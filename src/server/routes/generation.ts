@@ -235,7 +235,9 @@ async function runCli(
     for (const line of lines) {
       if (
         !firstErrorLine &&
-        /(unknown|unrecognized|invalid|unsupported)\s+(argument|option|flag)|^\s*error:/i.test(line)
+        /(unknown|unrecognized|invalid|unsupported)\s+(argument|option|flag)|^\s*error:|^\[E\]\s/i.test(
+          line
+        )
       ) {
         firstErrorLine = line.trim()
       }
@@ -262,14 +264,21 @@ async function runCli(
   try {
     return await waitForProcess(ctx.state.cliProcess, label)
   } catch (error: unknown) {
-    // Attach recent process output so humanizeCliError can detect OOM / missing files
+    // Attach recent process output so humanizeCliError can detect OOM / missing files.
+    // The spawn header ("====", "[label] Command: .../sd-cli", "[label] Args: ...",
+    // "[label] Working directory: ...") and the close "[label] EXIT:" line are logged
+    // on every run and merely name the sd-cli path — strip them so classification is
+    // driven by actual error lines, not incidental words in the header.
+    const isHeaderLine = (line: string): boolean =>
+      /^=+$/.test(line) ||
+      /^\[[\d:]+\]\s+\[[^\]]+\]\s+(?:Command|Args|Working directory|EXIT):/.test(line)
     const tail = ctx.state.serverLogs
       .slice(logStart)
       .join('')
       .replace(/\r/g, '')
       .split('\n')
       .map((line) => line.trim())
-      .filter(Boolean)
+      .filter((line) => line && !isHeaderLine(line))
       .slice(-24)
       .join('\n')
     const base = errorMessage(error) || 'CLI failed'

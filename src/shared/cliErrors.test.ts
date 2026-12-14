@@ -176,3 +176,50 @@ describe('missing backend binary', () => {
     )
   })
 })
+
+describe('classification from error lines, not the log header', () => {
+  // Regression: the error tail used to include the spawn header block, whose
+  // "Command: /home/.../sd-cli" line tripped the "Backend not ready" catch-all
+  // on the bare word sd-cli — hiding the real failure.
+  const incidentRaw = [
+    'CLI exited with code 1',
+    '[E] generate failed: this model requires a video or dedicated DGL workflow',
+    '================================================================================',
+    '[12:00:01] [CLI-VIDEO] Command: /home/u/FlaxeoUI/backend/custom/sd-cli',
+    '[12:00:01] [CLI-VIDEO] Args: -m wan2.1_t2v.gguf -M t2v -W 832 -H 480 --video-frames 81',
+    '[12:00:01] [CLI-VIDEO] Working directory: /home/u/FlaxeoUI/backend/custom',
+    '[12:00:05] [CLI-VIDEO] EXIT: 1'
+  ].join('\n')
+
+  it('does not report Backend not ready for the video/DGL incident', () => {
+    const result = humanizeCliError(incidentRaw)
+    assert.notEqual(result.title, 'Backend not ready')
+    assert.notEqual(result.title, 'Backend not installed')
+    assert.match(result.detail, /video or dedicated DGL workflow/)
+  })
+
+  it('does not fire from a bare header naming the sd-cli path', () => {
+    const result = humanizeCliError(
+      '[12:00:01] [CLI-GEN] Command: /home/u/FlaxeoUI/backend/custom/sd-cli'
+    )
+    assert.notEqual(result.title, 'Backend not ready')
+  })
+
+  it('still reports Backend not ready for a genuine missing-binary error', () => {
+    const result = humanizeCliError(
+      'error: backend binary is missing or invalid for the active backend: sd-cli'
+    )
+    assert.equal(result.title, 'Backend not ready')
+    assert.match(result.hint || '', /Settings → Backend/)
+  })
+
+  it('still reports Backend not ready without an error-line prefix', () => {
+    const result = humanizeCliError('sd-cli binary not found in the active backend folder')
+    assert.equal(result.title, 'Backend not ready')
+  })
+
+  it('promotes the [E] line over "CLI exited with code N"', () => {
+    const result = humanizeCliError(incidentRaw)
+    assert.match(result.detail, /\[E\] generate failed/)
+  })
+})

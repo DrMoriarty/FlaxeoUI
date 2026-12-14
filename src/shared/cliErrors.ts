@@ -186,7 +186,19 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
-  if (/sd-cli|backend binary|not found.*cli|active backend/i.test(text)) {
+  // The spawn header of every run names the sd-cli path ("[label] Command:
+  // .../sd-cli"), so the bare word "sd-cli" in the raw text must not mean the
+  // binary is missing. Classification is driven by actual error lines
+  // ("error: ...", sd.cpp's "[E] ..."); only when there are no error lines do
+  // we fall back to a line that names the sd-cli/backend binary AND its
+  // missing/invalid context on the same line.
+  const errorText = extractErrorLines(text).join('\n')
+  if (
+    /sd-cli|backend binary|not found.*cli|active backend/i.test(errorText) ||
+    /(?:sd-cli|backend binary)[^\n]*(?:missing|invalid|not found|ENOENT)|(?:missing|invalid|not found|ENOENT)[^\n]*(?:sd-cli|backend binary)/i.test(
+      text
+    )
+  ) {
     return {
       title: 'Backend not ready',
       detail: 'The sd-cli binary is missing or invalid for the active backend.',
@@ -233,6 +245,14 @@ export function formatHumanizedError(error: HumanizedError): string {
   return error.hint
     ? `${error.title}: ${error.detail} ${error.hint}`
     : `${error.title}: ${error.detail}`
+}
+
+/** Lines that actually report an error: "error: ..." and sd.cpp's "[E] ...". */
+function extractErrorLines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^\s*error:|^\[E\]\s/i.test(line))
 }
 
 function normalizeErrorText(raw: unknown): string {
