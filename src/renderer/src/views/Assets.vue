@@ -19,7 +19,7 @@ import {
 import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import Tooltip from '@/components/ui/Tooltip.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
-import { apiGet, apiPost, getOutputUrl } from '@/services/api'
+import { apiGet, apiPost, getOutputUrl, getThumbUrl } from '@/services/api'
 import { requestConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useRemoteSession } from '@/composables/useRemoteSession'
@@ -203,7 +203,7 @@ onActivated(load)
             @click="open(file)"
           >
             <img
-              :src="getOutputUrl(file)"
+              :src="getThumbUrl(file)"
               :alt="file"
               loading="lazy"
               class="size-full object-cover"

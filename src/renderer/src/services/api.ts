@@ -49,6 +49,14 @@ export function getOutputUrl(filename: string): string {
 }
 
 /**
+ * Get thumbnail URL for an output image (server-encoded ~256px WebP; redirects to the full file
+ * when no thumbnail can be produced, e.g. for videos). Full-size links stay on getOutputUrl.
+ */
+export function getThumbUrl(filename: string): string {
+  return `${getApiBase()}/thumbs/${filename}`
+}
+
+/**
  * Get full URL for local absolute paths (served via /api/file endpoint)
  * Critical for serving images from arbitrary paths (PhotoMaker, ControlNet) to remote devices
  */

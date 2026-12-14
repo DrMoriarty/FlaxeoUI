@@ -14,7 +14,7 @@ import {
   Trash2
 } from '@/lib/icons'
 import Tooltip from '@/components/ui/Tooltip.vue'
-import { getOutputUrl } from '@/services/api'
+import { getOutputUrl, getThumbUrl } from '@/services/api'
 import { isVideoFile } from '@/lib/graphUi'
 import type { SessionRow } from '../../../../shared/sessions'
 
@@ -101,7 +101,7 @@ function onDragStart(event: DragEvent, file: string): void {
         <img
           v-for="input in row.inputs.slice(0, 4)"
           :key="input.file"
-          :src="getOutputUrl(input.file)"
+          :src="getThumbUrl(input.file)"
           :alt="input.role"
           :title="input.role"
           class="size-8 rounded-md border-2 border-background object-cover"
@@ -181,7 +181,7 @@ function onDragStart(event: DragEvent, file: string): void {
           @click="emit('view', shownOutputs, index)"
         >
           <img
-            :src="getOutputUrl(file)"
+            :src="getThumbUrl(file)"
             :alt="row.prompt"
             loading="lazy"
             class="h-full w-auto max-w-none rounded-lg object-contain"

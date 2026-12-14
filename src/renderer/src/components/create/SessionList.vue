@@ -3,7 +3,7 @@
 import { ref } from 'vue'
 import { Image, MoreHorizontal, Plus } from '@/lib/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { getOutputUrl } from '@/services/api'
+import { getThumbUrl } from '@/services/api'
 import { requestConfirm } from '@/composables/useConfirm'
 import { useSessionsStore } from '@/stores/sessions'
 import { useToast } from '@/composables/useToast'
@@ -100,7 +100,7 @@ async function remove(summary: SessionSummary): Promise<void> {
         >
           <img
             v-if="summary.cover"
-            :src="getOutputUrl(summary.cover)"
+            :src="getThumbUrl(summary.cover)"
             alt=""
             loading="lazy"
             class="size-9 shrink-0 rounded object-cover"
