@@ -20,6 +20,7 @@ export type OptionGroup =
   | 'video'
   | 'output'
   | 'advanced'
+  | 'dgl'
 
 export const OPTION_GROUPS: Array<{ id: OptionGroup; label: string }> = [
   { id: 'files', label: 'Model files' },
@@ -28,10 +29,10 @@ export const OPTION_GROUPS: Array<{ id: OptionGroup; label: string }> = [
   { id: 'size', label: 'Size & tiling' },
   { id: 'inputs', label: 'Image inputs' },
   { id: 'hires', label: 'Hi-res fix' },
-  { id: 'facefix', label: 'Face fix' },
   { id: 'video', label: 'Video' },
   { id: 'output', label: 'Output' },
-  { id: 'advanced', label: 'Advanced' }
+  { id: 'advanced', label: 'Advanced' },
+  { id: 'dgl', label: 'DGL program' }
 ]
 
 export type OptionControl =
@@ -128,7 +129,6 @@ export const OPTION_CATALOG: CatalogOption[] = [
   file('audioVaeModel', '--audio-vae', 'Audio VAE', 'audioVae'),
   file('taesdModel', '--taesd', 'Tiny VAE (fast decode)', 'taesd'),
   file('tokenizerModel', '--tokenizer', 'Tokenizer', 'tokenizers'),
-  file('motionModule', '--motion-module', 'AnimateDiff motion module', 'animatediff'),
   {
     key: 'vaeFormat',
     flag: '--vae-format',
@@ -170,10 +170,6 @@ export const OPTION_CATALOG: CatalogOption[] = [
   number('flowShift', '--flow-shift', 'Flow shift', 'sampling', { step: 0.1, autoValue: 0 }),
   number('eta', '--eta', 'Eta (noise multiplier)', 'sampling', { step: 0.05, autoValue: 0 }),
   number('clipSkip', '--clip-skip', 'CLIP skip', 'sampling', { min: -1, max: 12, autoValue: -1 }),
-  number('timestepShift', '--timestep-shift', 'Timestep shift (NitroFusion)', 'sampling', {
-    min: 0,
-    autoValue: 0
-  }),
   text(
     'sigmas',
     '--sigmas',
@@ -184,14 +180,6 @@ export const OPTION_CATALOG: CatalogOption[] = [
   help('rngType', '--rng', 'RNG', 'sampling'),
   help('samplerRngType', '--sampler-rng', 'Sampler RNG', 'sampling'),
   help('predictionType', '--prediction', 'Prediction type', 'sampling'),
-  number('slgScale', '--slg-scale', 'Skip-layer guidance scale', 'sampling', {
-    step: 0.1,
-    autoValue: 0,
-    hint: 'DiT models only; 2.5 suits SD3.5 Medium'
-  }),
-  number('skipLayerStart', '--skip-layer-start', 'SLG start', 'sampling', { step: 0.01 }),
-  number('skipLayerEnd', '--skip-layer-end', 'SLG end', 'sampling', { step: 0.01 }),
-  text('skipLayers', '--skip-layers', 'SLG layers', 'sampling', 'e.g. [7,8,9]'),
 
   // Size & tiling (width/height are edited by the size control)
   toggle('circular', '--circular', 'Tileable (both axes)', 'size'),
@@ -202,45 +190,8 @@ export const OPTION_CATALOG: CatalogOption[] = [
   slider('img2imgStrength', '--strength', 'Image strength', 'inputs', 0, 1, 0.01, {
     hint: 'How much a start image may change'
   }),
-  {
-    key: 'refImagePreset',
-    flag: '--ref-image-args',
-    label: 'Reference handling',
-    group: 'inputs',
-    control: 'select',
-    choices: [
-      { value: 'auto', label: 'Auto (from model)' },
-      { value: 'off', label: 'sd.cpp default' },
-      { value: 'flux_kontext', label: 'FLUX Kontext' },
-      { value: 'flux2', label: 'FLUX.2' },
-      { value: 'qwen', label: 'Qwen Image Edit' },
-      { value: 'qwen_layered', label: 'Qwen Image Layered' },
-      { value: 'longcat', label: 'LongCat' },
-      { value: 'z_image_omni', label: 'Z-Image Omni' },
-      { value: 'krea2_edit', label: 'Krea2 edit' },
-      { value: 'krea2_ostris_edit', label: 'Krea2 edit (Ostris)' },
-      { value: 'cosmos_reference', label: 'Anima / Cosmos reference' },
-      { value: 'default', label: 'Generic' }
-    ]
-  },
   file('controlNetModel', '--control-net', 'ControlNet', 'controlnet', 'inputs'),
   slider('controlNetStrength', '--control-strength', 'ControlNet strength', 'inputs', 0, 2, 0.05),
-  toggle('applyCanny', '--canny', 'Edge-detect the control image (Canny)', 'inputs'),
-  file('ipAdapterModel', '--ip-adapter', 'IP-Adapter (style reference)', 'ipAdapter', 'inputs'),
-  slider('ipAdapterStrength', '--ip-adapter-strength', 'IP-Adapter strength', 'inputs', 0, 2, 0.05),
-  file('pulidWeights', '--pulid-weights', 'PuLID weights (identity)', 'pulid', 'inputs'),
-  file('pulidIdEmbedding', '--pulid-id-embedding', 'PuLID identity embedding', 'pulid', 'inputs'),
-  slider('pulidIdWeight', '--pulid-id-weight', 'PuLID identity weight', 'inputs', 0, 2, 0.05),
-  file('photoMakerModel', '--photo-maker', 'PhotoMaker', 'photomaker', 'inputs'),
-  slider(
-    'photoMakerStyleStrength',
-    '--pm-style-strength',
-    'PhotoMaker style strength',
-    'inputs',
-    0,
-    100,
-    1
-  ),
 
   // Hi-res fix
   toggle('hiresEnabled', '--hires', 'Hi-res fix', 'hires', 'A second pass at a larger size'),
@@ -258,29 +209,17 @@ export const OPTION_CATALOG: CatalogOption[] = [
     hint: '0 reuses Steps'
   }),
   slider('hiresDenoise', '--hires-denoising-strength', 'Denoise', 'hires', 0, 1, 0.01),
-
-  // Face fix (ADetailer)
-  toggle('adetailerEnabled', '--ad-model', 'Fix faces after generating', 'facefix'),
-  file('adetailerModel', '--ad-model', 'Detector', 'adetailer', 'facefix'),
-  text('adetailerPrompt', '--ad-prompt', 'Prompt', 'facefix', 'Empty uses the main prompt'),
-  text('adetailerNegativePrompt', '--ad-negative-prompt', 'Negative prompt', 'facefix'),
-  slider('adetailerConfidence', '', 'Confidence', 'facefix', 0.05, 1, 0.05),
-  slider('adetailerDenoisingStrength', '', 'Denoise', 'facefix', 0, 1, 0.01),
-  number('adetailerInpaintPadding', '', 'Padding', 'facefix', { min: 0 }),
-  number('adetailerMaskBlur', '', 'Mask blur', 'facefix', { min: 0 }),
-  number('adetailerInpaintWidth', '', 'Inpaint width', 'facefix', { min: 64, step: 64 }),
-  number('adetailerInpaintHeight', '', 'Inpaint height', 'facefix', { min: 64, step: 64 }),
-  number('adetailerMaskKLargest', '', 'Only the K largest faces', 'facefix', {
+  number('hiresWidth', '--hires-width', 'Target width', 'hires', {
     min: 0,
+    step: 64,
+    autoValue: 0,
+    hint: 'Width + height set → fixed second-pass size, overrides Scale'
+  }),
+  number('hiresHeight', '--hires-height', 'Target height', 'hires', {
+    min: 0,
+    step: 64,
     autoValue: 0
   }),
-  text(
-    'adetailerExtraArgs',
-    '--extra-ad-args',
-    'Extra ADetailer args',
-    'facefix',
-    'key=value list'
-  ),
 
   // Video
   number('videoFrames', '--video-frames', 'Frames', 'video', { min: 1, max: 1025 }),
@@ -288,12 +227,6 @@ export const OPTION_CATALOG: CatalogOption[] = [
   number('highNoiseSteps', '--high-noise-steps', 'High-noise steps', 'video', {
     min: -1,
     autoValue: -1
-  }),
-  number('highNoiseCfg', '--high-noise-cfg-scale', 'High-noise CFG', 'video', { step: 0.1 }),
-  help('highNoiseSampler', '--high-noise-sampling-method', 'High-noise sampler', 'video'),
-  number('highNoiseGuidance', '--high-noise-guidance', 'High-noise guidance', 'video', {
-    step: 0.1,
-    autoValue: 0
   }),
   slider('moeBoundary', '--moe-boundary', 'MoE boundary (Wan 2.2)', 'video', 0, 1, 0.005),
   slider('vaceStrength', '--vace-strength', 'VACE strength', 'video', 0, 2, 0.05),
@@ -347,7 +280,26 @@ export const OPTION_CATALOG: CatalogOption[] = [
   toggle('qwenImageZeroCondT', '--model-args', 'Qwen zero cond_t', 'advanced'),
   toggle('chromaEnableT5Mask', '--model-args', 'Chroma T5 mask', 'advanced'),
   toggle('chromaDisableDitMask', '--model-args', 'Chroma: disable DiT mask', 'advanced'),
-  number('chromaT5MaskPad', '--model-args', 'Chroma T5 mask padding', 'advanced', { min: 0 })
+  number('chromaT5MaskPad', '--model-args', 'Chroma T5 mask padding', 'advanced', { min: 0 }),
+
+  // DGL program mode (a .dgl script replaces the img_gen pipeline)
+  text('dglScript', '--script', 'DGL script', 'dgl', 'Path to the .dgl program'),
+  text('dglArgs', '--dgl-arg', 'DGL vars', 'dgl', 'NAME=VALUE overrides, comma-separated'),
+  text(
+    'dglInputs',
+    '--dgl-input',
+    'DGL inputs',
+    'dgl',
+    'NAME=TEXT or NAME=@FILE (file bytes), comma-separated'
+  ),
+  toggle('dglRunOnce', '--run-once', 'Release models after last use', 'dgl'),
+  toggle('dglAutoDl', '--autodl', 'Auto-download missing models', 'dgl'),
+  number('dglDownloadThreads', '--download-threads', 'Download threads', 'dgl', {
+    min: 1,
+    max: 256,
+    autoValue: 0,
+    hint: 'Empty uses the sd.cpp default (8)'
+  })
 ]
 
 export function catalogOption(key: string): CatalogOption | undefined {
@@ -390,9 +342,6 @@ const APP_MANAGED_FLAGS = new Set([
   '--mask',
   '--control-image',
   '--control-video',
-  '--ip-adapter-image',
-  '--pm-id-images-dir',
-  '--pm-id-embed-path',
   '--ref-image',
   '--ref-video',
   '--ref-video-audio',
@@ -413,7 +362,6 @@ const APP_MANAGED_FLAGS = new Set([
   '--rpc-servers',
   '--max-vram',
   '--threads',
-  '--stream-layers',
   '--eager-load',
   '--auto-fit',
   '--offload-to-cpu',

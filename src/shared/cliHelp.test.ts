@@ -11,13 +11,13 @@ describe('parseCliHelp', () => {
   const info = parseCliHelp(cliHelp)
 
   it('finds flags the app already emits', () => {
-    for (const flag of ['--cfg-scale', '--diffusion-model', '--control-net', '--ad-model']) {
+    for (const flag of ['--cfg-scale', '--diffusion-model', '--control-net', '--cache-mode']) {
       assert.ok(hasHelpFlag(info.flags, flag), `expected ${flag}`)
     }
   })
 
   it('finds flags the app does not emit yet', () => {
-    for (const flag of ['--hires', '--model-args', '--pulid-weights', '--fa']) {
+    for (const flag of ['--hires', '--model-args', '--control-type', '--fa']) {
       assert.ok(hasHelpFlag(info.flags, flag), `expected ${flag}`)
     }
   })

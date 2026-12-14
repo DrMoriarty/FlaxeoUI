@@ -182,6 +182,48 @@ export function expectedImageOutputs(body: Record<string, unknown>): number {
   return batch * (layers > 0 ? layers + 1 : 1)
 }
 
+/** Comma-separated NAME=VALUE pieces for --dgl-arg / --dgl-input. */
+function dglKvPieces(value: unknown): string[] {
+  return String(value ?? '')
+    .split(',')
+    .map((piece) => piece.trim())
+    .filter((piece) => piece.includes('=') && piece.length > 2)
+}
+
+/**
+ * DGL program mode: a .dgl script replaces the img_gen pipeline. Every DGL
+ * option requires the dgl run mode (sd-cli errors with "DGL options require
+ * --mode dgl"), so any set option switches the run; without one this emits
+ * nothing and the run stays img_gen.
+ */
+export function addDglArgs(args: string[], body: Record<string, unknown>): void {
+  const script = String(body.dglScript ?? '').trim()
+  const dglArgs = dglKvPieces(body.dglArgs)
+  const dglInputs = dglKvPieces(body.dglInputs)
+  const threads = Number(body.dglDownloadThreads)
+  const runOnceOff = body.dglRunOnce === false || body.dglRunOnce === 'false'
+  const autoDl = asBool(body.dglAutoDl)
+  if (
+    !script &&
+    !dglArgs.length &&
+    !dglInputs.length &&
+    !autoDl &&
+    !runOnceOff &&
+    !(Number.isFinite(threads) && threads > 0)
+  ) {
+    return
+  }
+  args.push('-M', 'dgl')
+  if (script) args.push('--script', script)
+  for (const piece of dglArgs) args.push('--dgl-arg', piece)
+  for (const piece of dglInputs) args.push('--dgl-input', piece)
+  if (runOnceOff) args.push('--run-once', 'off')
+  if (autoDl) args.push('--autodl', 'on')
+  if (Number.isFinite(threads) && threads > 0) {
+    args.push('--download-threads', String(Math.min(256, Math.round(threads))))
+  }
+}
+
 /**
  * Build comma-separated --extra-ad-args from structured ADetailer fields.
  * Only emits non-default / meaningful values so CLI inherits the rest.

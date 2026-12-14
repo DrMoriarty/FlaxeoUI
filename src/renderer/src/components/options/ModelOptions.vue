@@ -61,7 +61,7 @@ const HIDDEN_GROUPS: Record<string, OptionGroup[]> = {
   edit: ['video'],
   video: ['hires', 'facefix'],
   node: [],
-  model: ['sampling', 'size', 'inputs', 'hires', 'facefix', 'video', 'output']
+  model: ['sampling', 'size', 'inputs', 'hires', 'facefix', 'video', 'output', 'dgl']
 }
 
 const slotKeys = computed(() => new Set(family.value?.slots.map((slot) => slot.key) || []))

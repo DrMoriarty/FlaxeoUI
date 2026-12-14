@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   addAdetailerArgs,
+  addDglArgs,
   addGenerationArgs,
   addHardwareArgs,
   addHiresArgs,
@@ -302,6 +303,51 @@ describe('new sd.cpp flags', () => {
     assert.equal(isHiresModelUpscaler('Latent'), false)
     assert.equal(isHiresModelUpscaler('4x_foolhardy.safetensors'), true)
     assert.equal(isHiresModelUpscaler(''), false)
+  })
+
+  it('emits nothing for DGL when no option is set', () => {
+    const args: string[] = []
+    addDglArgs(args, {})
+    addDglArgs(args, { dglScript: '   ', dglRunOnce: true, dglAutoDl: false })
+    assert.deepEqual(args, [])
+  })
+
+  it('switches to -M dgl and carries the DGL options', () => {
+    const args: string[] = []
+    addDglArgs(args, {
+      dglScript: 'story.dgl',
+      dglArgs: 'STEPS=8, SEED=7',
+      dglInputs: 'TEXT=@@hi,IMG=@frames.png',
+      dglRunOnce: false,
+      dglAutoDl: true,
+      dglDownloadThreads: 16
+    })
+    assert.deepEqual(args, [
+      '-M',
+      'dgl',
+      '--script',
+      'story.dgl',
+      '--dgl-arg',
+      'STEPS=8',
+      '--dgl-arg',
+      'SEED=7',
+      '--dgl-input',
+      'TEXT=@@hi',
+      '--dgl-input',
+      'IMG=@frames.png',
+      '--run-once',
+      'off',
+      '--autodl',
+      'on',
+      '--download-threads',
+      '16'
+    ])
+  })
+
+  it('accepts run-once off as a FormData-style string and clamps threads', () => {
+    const args: string[] = []
+    addDglArgs(args, { dglRunOnce: 'false', dglDownloadThreads: 99999 })
+    assert.deepEqual(args, ['-M', 'dgl', '--run-once', 'off', '--download-threads', '256'])
   })
 
   it('passes timestep shift, temporal tiling and Qwen layers', () => {

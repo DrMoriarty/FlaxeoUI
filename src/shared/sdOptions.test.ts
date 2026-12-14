@@ -44,7 +44,7 @@ describe('parseSdHelp', () => {
 
   it('treats typeless value options as text and reads defaults', () => {
     assert.equal(findOption(help, '--sigmas')!.type, 'string')
-    assert.equal(findOption(help, '--skip-layers')!.type, 'string')
+    assert.equal(findOption(help, '--cache-option')!.type, 'string')
     assert.equal(findOption(help, '--steps')!.defaultValue, '20')
     assert.equal(findOption(help, '--ref-image')!.repeatable, true)
   })
@@ -54,8 +54,7 @@ describe('option catalog', () => {
   it('only names setup keys and flags the captured sd-cli has', () => {
     for (const option of OPTION_CATALOG) {
       assert.ok(SETUP_KEYS.includes(option.key), `${option.key} is a setup key`)
-      // --tokenizer is newer than the captured help; everything else must exist.
-      if (option.flag && option.flag !== '--tokenizer') {
+      if (option.flag) {
         assert.ok(findOption(help, option.flag), `${option.flag} exists in sd-cli --help`)
       }
     }
@@ -69,7 +68,7 @@ describe('option catalog', () => {
   it('offers uncatalogued flags but never paths, outputs or app-managed flags', () => {
     const extra = extraHelpOptions(help).map((option) => option.flag)
     assert.ok(extra.includes('--hires-sigmas'))
-    assert.ok(extra.includes('--increase-ref-index'))
+    assert.ok(extra.includes('--control-type'))
     for (const flag of [
       '--output',
       '--mode',
@@ -88,10 +87,10 @@ describe('appendCliOptions', () => {
     const args = ['-p', 'cat']
     appendCliOptions(
       args,
-      { '--hires-sigmas': '0.85,0.5,0.0', '--increase-ref-index': true, '--upscale-repeats': '' },
+      { '--hires-sigmas': '0.85,0.5,0.0', '--disable-prefetch': true, '--upscale-repeats': '' },
       help
     )
-    assert.deepEqual(args, ['-p', 'cat', '--hires-sigmas', '0.85,0.5,0.0', '--increase-ref-index'])
+    assert.deepEqual(args, ['-p', 'cat', '--hires-sigmas', '0.85,0.5,0.0', '--disable-prefetch'])
   })
 
   it('rejects flags the app manages and values with paths or the wrong type', () => {
@@ -99,8 +98,8 @@ describe('appendCliOptions', () => {
     assert.throws(() => appendCliOptions([], { '--not-a-flag': 1 }, help), /not an option/)
     assert.throws(() => appendCliOptions([], { '--hires-sigmas': '../../etc' }, help), /paths/)
     assert.throws(
-      () => appendCliOptions([], { '--high-noise-slg-scale': 'lots' }, help),
-      /a number/
+      () => appendCliOptions([], { '--conditioning-cache-size': 'lots' }, help),
+      /a whole number/
     )
   })
 })

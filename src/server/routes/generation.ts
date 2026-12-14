@@ -43,6 +43,7 @@ import {
   pushArg
 } from '../sd'
 import {
+  addDglArgs,
   addHiresArgs,
   expectedImageOutputs,
   isHiresModelUpscaler,
@@ -562,6 +563,8 @@ function buildImageArgs(
   const batchCount = parseInt(String(body.batchCount || body.batch_count || 1), 10)
   if (batchCount > 1) args.push('-b', String(batchCount))
   addHardwareArgs(args, body, prompt)
+  // A DGL script turns this into a -M dgl run instead of img_gen
+  addDglArgs(args, body)
   assertLoraFilesPresent(ctx, body, prompt)
   addPromptModelExtras(ctx, args, body, prompt)
 

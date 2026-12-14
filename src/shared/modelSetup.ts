@@ -109,6 +109,22 @@ export interface ModelSetupFields {
   hiresScale: number
   hiresSteps: number
   hiresDenoise: number
+  /** Fixed hires target; when both are set they win over hiresScale (0 = use scale) */
+  hiresWidth: number
+  hiresHeight: number
+
+  /** DGL program mode: a .dgl script replaces the img_gen pipeline (sd-cli needs -M dgl) */
+  dglScript: string
+  /** NAME=VALUE overrides for DGL vars, comma-separated */
+  dglArgs: string
+  /** fn main parameters, NAME=TEXT or NAME=@FILE, comma-separated */
+  dglInputs: string
+  /** Release DGL models after their last use (sd-cli default: on) */
+  dglRunOnce: boolean
+  /** Download missing DGL models (sd-cli default: off) */
+  dglAutoDl: boolean
+  /** Max concurrent DGL downloads; 0 = sd-cli default (8) */
+  dglDownloadThreads: number
 
   ipAdapterModel: string
   ipAdapterStrength: number
@@ -262,6 +278,14 @@ export const DEFAULT_SETUP: ModelSetupFields = {
   hiresScale: 1.5,
   hiresSteps: 0,
   hiresDenoise: 0.5,
+  hiresWidth: 0,
+  hiresHeight: 0,
+  dglScript: '',
+  dglArgs: '',
+  dglInputs: '',
+  dglRunOnce: true,
+  dglAutoDl: false,
+  dglDownloadThreads: 0,
   ipAdapterModel: '',
   ipAdapterStrength: 0.8,
   pulidWeights: '',
