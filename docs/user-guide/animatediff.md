@@ -36,6 +36,10 @@ Optional adapter in the prompt:
 your prompt <lora:mm_sd15_v3_adapter:1.0>
 ```
 
+## Troubleshooting
+
+`[E] generate failed: this model requires a video or dedicated DGL workflow` — the run reached sd.cpp **without a motion module**: pick one under **Video → settings** (SD 1.5 checkpoints only) or switch to a native video model (Wan/LTX). AnimateDiff runs through Create → Video (`-M vid_gen --motion-module`); there is no separate AnimateDiff workflow template.
+
 ## Low VRAM
 
 Docs verify ~2 GiB with `--max-vram` + stream layers. Use **Low VRAM** profile, or lower to 384² / 8 frames.

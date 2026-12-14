@@ -35,19 +35,18 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
-  // sd.cpp (docs/models/animatediff.md): AnimateDiff (a motion module on an
-  // SD 1.5 checkpoint) runs only through the DGL workflow graph. Create's
-  // video path (-M vid_gen) is for native video models (Wan/LTX/Hunyuan), so
-  // sd.cpp refuses at generate time: "[E] generate failed: this model requires
-  // a video or dedicated DGL workflow". Classified from the error line (per
-  // the log-tail rework): the phrase only ever appears in the [E]/error line,
-  // never in the spawn header.
+  // sd.cpp rejects Create's video mode (-M vid_gen) when the loaded model is
+  // neither a native video model (Wan/LTX/Hunyuan) nor an SD 1.5 checkpoint
+  // with an AnimateDiff motion module (--motion-module; sd-cli help:
+  // "enables video generation on --video-frames > 1"). Classified from the
+  // error line (per the log-tail rework): the phrase only ever appears in the
+  // [E]/error line, never in the spawn header.
   if (/requires a video(?:[- ]model)? or dedicated DGL workflow/i.test(text)) {
     return {
-      title: "Model doesn't support Create's video mode",
+      title: 'Video mode needs a motion module',
       detail:
-        "This model (AnimateDiff SD 1.5) can only be used through Workflows (DGL), not through Create's video mode.",
-      hint: 'Open Workflows and use the AnimateDiff templates (animatediff txt2video / img2video) — see Help → AnimateDiff.'
+        "sd.cpp can't generate video with this model: only native video models (Wan/LTX/Hunyuan) or an SD 1.5 checkpoint with an AnimateDiff motion module run in Create's video mode.",
+      hint: 'Pick an AnimateDiff motion module (models/animatediff, e.g. mm_sd15_v3) in the Video workspace settings, or switch to a native video model — see Help → AnimateDiff.'
     }
   }
 

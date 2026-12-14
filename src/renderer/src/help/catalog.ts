@@ -216,6 +216,8 @@ AnimateDiff adds a **motion module** to SD 1.5 for short animations via \`-M vid
 
 Clear the motion module to use Wan/LTX stacks again (flow-shift, high-noise, VACE).
 
+If sd.cpp reports "this model requires a video or dedicated DGL workflow", the run had **no motion module**: pick one under Video → settings (SD 1.5 checkpoints only) or switch to a native video model.
+
 See \`docs/user-guide/animatediff.md\` and [sd.cpp animatediff.md](https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/animatediff.md).
 `
   },

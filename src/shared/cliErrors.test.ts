@@ -191,12 +191,12 @@ describe('classification from error lines, not the log header', () => {
     '[12:00:05] [CLI-VIDEO] EXIT: 1'
   ].join('\n')
 
-  it('does not report Backend not ready for the video/DGL incident', () => {
+  it('does not report Backend not ready for the video-mode incident', () => {
     const result = humanizeCliError(incidentRaw)
     assert.notEqual(result.title, 'Backend not ready')
     assert.notEqual(result.title, 'Backend not installed')
-    assert.equal(result.title, "Model doesn't support Create's video mode")
-    assert.match(result.detail, /DGL/)
+    assert.equal(result.title, 'Video mode needs a motion module')
+    assert.match(result.detail, /motion module/)
   })
 
   it('does not fire from a bare header naming the sd-cli path', () => {
@@ -221,7 +221,7 @@ describe('classification from error lines, not the log header', () => {
 
   it('classifies the incident from the [E] line, not the header', () => {
     const result = humanizeCliError(incidentRaw)
-    assert.equal(result.title, "Model doesn't support Create's video mode")
+    assert.equal(result.title, 'Video mode needs a motion module')
   })
 })
 
@@ -230,9 +230,9 @@ describe("AnimateDiff in Create's video mode", () => {
 
   it('classifies the bare sd.cpp error', () => {
     const result = humanizeCliError(sdCppError)
-    assert.equal(result.title, "Model doesn't support Create's video mode")
-    assert.match(result.detail, /AnimateDiff SD 1\.5/)
-    assert.match(result.detail, /Workflows \(DGL\)/)
+    assert.equal(result.title, 'Video mode needs a motion module')
+    assert.match(result.detail, /AnimateDiff motion module/)
+    assert.match(result.detail, /Wan\/LTX\/Hunyuan/)
     assert.match(result.detail, /Create's video mode/)
   })
 
@@ -247,33 +247,33 @@ describe("AnimateDiff in Create's video mode", () => {
         '[12:00:05] [CLI-VIDEO] EXIT: 1'
       ].join('\n')
     )
-    assert.equal(result.title, "Model doesn't support Create's video mode")
-    assert.match(result.hint || '', /Workflows/)
-    assert.match(result.hint || '', /animatediff txt2video \/ img2video/)
+    assert.equal(result.title, 'Video mode needs a motion module')
+    assert.match(result.hint || '', /AnimateDiff motion module/)
+    assert.match(result.hint || '', /Video workspace/)
   })
 
   it('classifies the error: prefixed variant without the [E] tag', () => {
     const result = humanizeCliError(
       'error: generate failed: this model requires a video or dedicated DGL workflow'
     )
-    assert.equal(result.title, "Model doesn't support Create's video mode")
+    assert.equal(result.title, 'Video mode needs a motion module')
   })
 
   it('classifies the sd.cpp "video model" wording variant', () => {
     const result = humanizeCliError(
       '[E] generate failed: this model requires a video-model or dedicated DGL workflow'
     )
-    assert.equal(result.title, "Model doesn't support Create's video mode")
+    assert.equal(result.title, 'Video mode needs a motion module')
   })
 
   it('does not fire on unrelated video errors', () => {
     assert.notEqual(
       humanizeCliError('[E] video output requires ffmpeg to write mp4').title,
-      "Model doesn't support Create's video mode"
+      'Video mode needs a motion module'
     )
     assert.notEqual(
       humanizeCliError('usage: sd-cli [arguments]\n  -M, --mode [MODE]  run mode').title,
-      "Model doesn't support Create's video mode"
+      'Video mode needs a motion module'
     )
   })
 })
