@@ -649,7 +649,7 @@ onActivated(() => {
             @click="select(f.id)"
           >
             <FamilyImage :family-id="f.id" :alt="f.name" class="aspect-[16/9] w-full" />
-            <div class="flex flex-col gap-2 p-3.5">
+            <div class="flex w-full flex-col gap-2 p-3.5">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <p class="truncate font-medium">{{ f.name }}</p>
