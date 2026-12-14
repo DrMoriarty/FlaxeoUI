@@ -19,6 +19,8 @@ import {
   waitForProcess
 } from '../utils'
 import { formatHumanizedError, humanizeCliError } from '../../shared/cliErrors'
+import { inferFamily } from '../../shared/modelFamilies'
+import { VIDEO_MOTION_REQUIRED_ERROR, videoMotionIssue } from '../../shared/videoPreflight'
 import {
   advancePhase,
   detectPhaseFromLine,
@@ -1041,6 +1043,19 @@ export async function runVideoJob(
   req: UploadRequest | null,
   opts: JobOptions
 ): Promise<JobResult> {
+  // Preflight before any GPU work: Create's video mode only runs native video
+  // models or an SD 1.5 checkpoint with an AnimateDiff motion module — sd.cpp
+  // rejects everything else minutes into weight loading ("requires a video or
+  // dedicated DGL workflow"). When the checkpoint's family is resolvable and
+  // image-only and no motion module resolves on disk, reject here instead of
+  // burning the load; an unresolvable name keeps today's runtime classifier.
+  const diffusionName =
+    firstString(body.diffusionModel, body.diffusion_model, body.standardModel) || ''
+  const motionName = firstString(body.motionModule, body.motion_module, body.motionModuleModel)
+  const motionPath = motionName ? modelPath(ctx, 'animatediff', motionName) : undefined
+  const motionIssue = videoMotionIssue(inferFamily(diffusionName), !!motionPath)
+  if (motionIssue) throw new Error(`${VIDEO_MOTION_REQUIRED_ERROR}: ${motionIssue}`)
+
   // Preflight before any GPU work: sd-cli muxes mp4 through FFmpeg, so a
   // missing FFmpeg would otherwise surface only at save time (~minutes later).
   // avi/webm/webp are written natively and need no FFmpeg.

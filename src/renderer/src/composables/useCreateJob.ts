@@ -9,7 +9,8 @@ import { useBackendCapabilities } from '@/composables/useBackendCapabilities'
 import { buildGenerationPayload, type GenerationPayload } from '../../../shared/generationPayload'
 import { createLibraryId } from '../../../shared/library'
 import { mainModel, pickSetup } from '../../../shared/modelSetup'
-import { setupSummary } from '../../../shared/modelFamilies'
+import { setupFamily, setupSummary } from '../../../shared/modelFamilies'
+import { videoMotionIssue } from '../../../shared/videoPreflight'
 import type { CreateMode, RowInput, SessionRow } from '../../../shared/sessions'
 import type { GenerationSurface } from '@/composables/useGeneration'
 
@@ -102,6 +103,13 @@ export function useCreateJob() {
   function submit(request: CreateRequest): string {
     const config = configStore.configFor(SURFACE[request.mode])
     if (!mainModel(config)) return 'Choose a model first.'
+    // Video mode only runs native video models or an SD 1.5 checkpoint with an
+    // AnimateDiff motion module — block plain SD 1.x / 2.x checkpoints at submit
+    // (same rule the server preflights) instead of failing inside sd-cli.
+    if (request.mode === 'video') {
+      const motionIssue = videoMotionIssue(setupFamily(pickSetup(config)), !!config.motionModule)
+      if (motionIssue) return motionIssue
+    }
     if (request.mode === 'edit' && !request.inputs.some((i) => i.role !== 'mask')) {
       return 'Attach the image you want to edit.'
     }

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatHumanizedError, humanizeCliError } from './cliErrors.ts'
+import { videoMotionRequiredMessage } from './videoPreflight.ts'
 
 describe('humanizeCliError', () => {
   it('maps missing model', () => {
@@ -264,6 +265,14 @@ describe("AnimateDiff in Create's video mode", () => {
       '[E] generate failed: this model requires a video-model or dedicated DGL workflow'
     )
     assert.equal(result.title, 'Video mode needs a motion module')
+  })
+
+  it('classifies the server preflight code for an image-only model without a motion module', () => {
+    const result = humanizeCliError(`VIDEO_MOTION_REQUIRED: ${videoMotionRequiredMessage()}`)
+    assert.equal(result.title, 'Video mode needs a motion module')
+    assert.match(result.detail, /AnimateDiff motion module/)
+    assert.match(result.detail, /Wan\/LTX\/Hunyuan/)
+    assert.match(result.hint || '', /Video workspace/)
   })
 
   it('does not fire on unrelated video errors', () => {

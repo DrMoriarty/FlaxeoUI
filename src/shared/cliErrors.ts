@@ -3,6 +3,7 @@
  */
 
 import { ffmpegRequiredMessage } from './ffmpegPreflight.ts'
+import { videoMotionRequiredMessage } from './videoPreflight.ts'
 
 export interface HumanizedError {
   title: string
@@ -46,6 +47,19 @@ export function humanizeCliError(raw: unknown): HumanizedError {
       title: 'Video mode needs a motion module',
       detail:
         "sd.cpp can't generate video with this model: only native video models (Wan/LTX/Hunyuan) or an SD 1.5 checkpoint with an AnimateDiff motion module run in Create's video mode.",
+      hint: 'Pick an AnimateDiff motion module (models/animatediff, e.g. mm_sd15_v3) in the Video workspace settings, or switch to a native video model — see Help → AnimateDiff.'
+    }
+  }
+
+  // Video-model preflight (src/server/routes/generation.ts): the server rejects
+  // video jobs whose diffusion family is a resolvable image-only model (SD 1.x /
+  // 2.x and friends) before spawning sd-cli, when no AnimateDiff motion module
+  // is attached — the preflight twin of the "requires a video …" classifier
+  // above, which still handles the unresolvable-name runtime case.
+  if (/VIDEO_MOTION_REQUIRED/i.test(text)) {
+    return {
+      title: 'Video mode needs a motion module',
+      detail: videoMotionRequiredMessage(),
       hint: 'Pick an AnimateDiff motion module (models/animatediff, e.g. mm_sd15_v3) in the Video workspace settings, or switch to a native video model — see Help → AnimateDiff.'
     }
   }
