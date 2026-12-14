@@ -35,6 +35,22 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
+  // sd.cpp (docs/models/animatediff.md): AnimateDiff (a motion module on an
+  // SD 1.5 checkpoint) runs only through the DGL workflow graph. Create's
+  // video path (-M vid_gen) is for native video models (Wan/LTX/Hunyuan), so
+  // sd.cpp refuses at generate time: "[E] generate failed: this model requires
+  // a video or dedicated DGL workflow". Classified from the error line (per
+  // the log-tail rework): the phrase only ever appears in the [E]/error line,
+  // never in the spawn header.
+  if (/requires a video(?:[- ]model)? or dedicated DGL workflow/i.test(text)) {
+    return {
+      title: "Model doesn't support Create's video mode",
+      detail:
+        "This model (AnimateDiff SD 1.5) can only be used through Workflows (DGL), not through Create's video mode.",
+      hint: 'Open Workflows and use the AnimateDiff templates (animatediff txt2video / img2video) — see Help → AnimateDiff.'
+    }
+  }
+
   // Video preflight (src/server/ffmpeg.ts): the server rejects video jobs
   // before any GPU work when FFmpeg is missing in its environment.
   if (/FFMPEG_REQUIRED|FFmpeg is required/i.test(text)) {

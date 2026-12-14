@@ -195,7 +195,8 @@ describe('classification from error lines, not the log header', () => {
     const result = humanizeCliError(incidentRaw)
     assert.notEqual(result.title, 'Backend not ready')
     assert.notEqual(result.title, 'Backend not installed')
-    assert.match(result.detail, /video or dedicated DGL workflow/)
+    assert.equal(result.title, "Model doesn't support Create's video mode")
+    assert.match(result.detail, /DGL/)
   })
 
   it('does not fire from a bare header naming the sd-cli path', () => {
@@ -218,8 +219,61 @@ describe('classification from error lines, not the log header', () => {
     assert.equal(result.title, 'Backend not ready')
   })
 
-  it('promotes the [E] line over "CLI exited with code N"', () => {
+  it('classifies the incident from the [E] line, not the header', () => {
     const result = humanizeCliError(incidentRaw)
-    assert.match(result.detail, /\[E\] generate failed/)
+    assert.equal(result.title, "Model doesn't support Create's video mode")
+  })
+})
+
+describe("AnimateDiff in Create's video mode", () => {
+  const sdCppError = '[E] generate failed: this model requires a video or dedicated DGL workflow'
+
+  it('classifies the bare sd.cpp error', () => {
+    const result = humanizeCliError(sdCppError)
+    assert.equal(result.title, "Model doesn't support Create's video mode")
+    assert.match(result.detail, /AnimateDiff SD 1\.5/)
+    assert.match(result.detail, /Workflows \(DGL\)/)
+    assert.match(result.detail, /Create's video mode/)
+  })
+
+  it('classifies with surrounding log-tail noise', () => {
+    const result = humanizeCliError(
+      [
+        'CLI exited with code 1',
+        '[E] generate failed: this model requires a video or dedicated DGL workflow',
+        '================================================================================',
+        '[12:00:01] [CLI-VIDEO] Command: /home/u/FlaxeoUI/backend/custom/sd-cli',
+        '[12:00:01] [CLI-VIDEO] Args: -m rv_v6_b1.safetensors -M vid_gen -W 512 -H 512 --video-frames 16 --motion-module /home/u/FlaxeoUI/models/animatediff/mm_sd15_v3.safetensors',
+        '[12:00:05] [CLI-VIDEO] EXIT: 1'
+      ].join('\n')
+    )
+    assert.equal(result.title, "Model doesn't support Create's video mode")
+    assert.match(result.hint || '', /Workflows/)
+    assert.match(result.hint || '', /animatediff txt2video \/ img2video/)
+  })
+
+  it('classifies the error: prefixed variant without the [E] tag', () => {
+    const result = humanizeCliError(
+      'error: generate failed: this model requires a video or dedicated DGL workflow'
+    )
+    assert.equal(result.title, "Model doesn't support Create's video mode")
+  })
+
+  it('classifies the sd.cpp "video model" wording variant', () => {
+    const result = humanizeCliError(
+      '[E] generate failed: this model requires a video-model or dedicated DGL workflow'
+    )
+    assert.equal(result.title, "Model doesn't support Create's video mode")
+  })
+
+  it('does not fire on unrelated video errors', () => {
+    assert.notEqual(
+      humanizeCliError('[E] video output requires ffmpeg to write mp4').title,
+      "Model doesn't support Create's video mode"
+    )
+    assert.notEqual(
+      humanizeCliError('usage: sd-cli [arguments]\n  -M, --mode [MODE]  run mode').title,
+      "Model doesn't support Create's video mode"
+    )
   })
 })
