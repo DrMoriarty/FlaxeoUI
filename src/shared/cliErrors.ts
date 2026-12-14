@@ -109,6 +109,19 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
+  // sd-cli (model_loader.cpp:301): the safetensors header declares
+  // data_offsets past the end of the file — a truncated/incomplete download.
+  // Must sit above the OOM branch: the word "out" in the raw text could drift
+  // into the broad out-of-memory / allocation patterns.
+  const badOffsets = text.match(/data offsets out of bounds for tensor '?([^'\n]+)'?/i)
+  if (badOffsets) {
+    return {
+      title: 'Corrupted model file',
+      detail: `The safetensors header references data beyond the end of the file (tensor "${badOffsets[1]}") — the model file is damaged.`,
+      hint: 'Delete the model file and download it again from the Model Hub — the previous download was cut short.'
+    }
+  }
+
   if (/out of memory|CUDA out of memory|failed to allocate|GGML_ASSERT.*alloc|oom/i.test(text)) {
     return {
       title: 'Out of memory',

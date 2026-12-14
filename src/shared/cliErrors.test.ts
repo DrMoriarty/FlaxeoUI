@@ -86,6 +86,30 @@ describe('humanizeCliError', () => {
     assert.equal(result.title, 'Out of memory')
   })
 
+  it('maps a safetensors header pointing past the file as a corrupted model', () => {
+    // Truncated download: header lists 365 tensors, data_offsets run past EOF
+    // (file is 2.6 GB instead of 4.2 GB) — sd-cli dies at model_loader.cpp:301.
+    const result = humanizeCliError(
+      "CLI exited with code 1\nload_tensors: data offsets out of bounds for tensor 'model.diffusion_model.output_blocks.10.0.out_layers.3.weight'"
+    )
+    assert.equal(result.title, 'Corrupted model file')
+    assert.match(result.detail, /safetensors header/i)
+    assert.match(
+      result.detail,
+      /model\.diffusion_model\.output_blocks\.10\.0\.out_layers\.3\.weight/
+    )
+    assert.match(result.hint || '', /download/i)
+  })
+
+  it('keeps the corrupted-file branch ahead of OOM and the fallback', () => {
+    // The raw text contains "out of bounds" — must not drift into the OOM
+    // classifier, and never into the generic "Generation failed" fallback.
+    const result = humanizeCliError(
+      "error: data offsets out of bounds for tensor 'blocks.0.weight'\nGGML_ASSERT: failed to allocate buffer"
+    )
+    assert.equal(result.title, 'Corrupted model file')
+  })
+
   it('maps write EPIPE as backend death (often LoRA/OOM)', () => {
     const result = humanizeCliError('Error: write EPIPE')
     assert.equal(result.title, 'Backend process died')
