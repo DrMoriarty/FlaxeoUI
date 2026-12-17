@@ -62,6 +62,10 @@ function typeOf(
 ): SdOptionType {
   if (tag === 'int' || tag === 'float' || tag === 'string') return tag
   if (choices) return 'enum'
+  // Untagged value flags often state their type in prose: "(float, default: 0 = ...)",
+  // e.g. --attn-scale / --linear-scale (Load/DGL sections have no <type> placeholder).
+  const declared = description.match(/\((int|float|string),/)
+  if (declared) return declared[1] as SdOptionType
   if (defaultValue && !/\s/.test(defaultValue) && !/^(true|false)$/i.test(defaultValue))
     return 'string'
   return VALUE_HINT.test(description) ? 'string' : 'bool'

@@ -48,6 +48,21 @@ describe('parseSdHelp', () => {
     assert.equal(findOption(help, '--steps')!.defaultValue, '20')
     assert.equal(findOption(help, '--ref-image')!.repeatable, true)
   })
+
+  it('reads the declared type of untagged flags in both captured helps', () => {
+    const serverHelpText = fs.readFileSync(
+      path.join(import.meta.dirname, '../../sd-server-help.txt'),
+      'utf8'
+    )
+    for (const parsed of [help, parseSdHelp(serverHelpText)]) {
+      assert.equal(findOption(parsed, '--attn-scale')!.type, 'float')
+      assert.equal(findOption(parsed, '--linear-scale')!.type, 'float')
+      assert.equal(findOption(parsed, '--force-sdxl-vae-conv-scale')!.type, 'bool')
+      assert.equal(findOption(parsed, '--mmap')!.type, 'bool')
+      assert.equal(findOption(parsed, '--offload-to-cpu')!.type, 'bool')
+    }
+    assert.equal(findOption(help, '--list-builtins')!.type, 'bool')
+  })
 })
 
 describe('option catalog', () => {
