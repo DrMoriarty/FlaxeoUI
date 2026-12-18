@@ -56,7 +56,7 @@ export const HUB_PACK_META: Record<string, HubPackMeta> = {
     kind: 'edit',
     tags: ['pid', 'pixel-space', 'fast'],
     blurb: 'PiD v1.5 (FLUX): 2k→4K detailer, 4 steps. NSCLv1 (non-commercial).',
-    sizeGb: 9,
+    sizeGb: 5,
     minVramGb: 8
   },
   'chroma-radiance': {
@@ -1691,18 +1691,18 @@ export const hubModels: HubModel[] = [
     id: 'pid',
     name: 'PiD v1.5 (FLUX)',
     description:
-      'Pixel-space 2k→4K detailer over FLUX latents, 4-step distilled. Ships the official bf16 checkpoint ' +
-      '(convert it with sd-cli -M convert before first use), the Gemma 2 2B encoder, its tokenizer and the FLUX AE. ' +
+      'Pixel-space 2k→4K detailer over FLUX latents, 4-step distilled. Ships the SceneWorks bf16 safetensors ' +
+      'conversion of the official checkpoint, the Gemma 2 2B encoder, its tokenizer and the FLUX AE. ' +
       'Needs a reference image. NSCLv1 license — non-commercial use only.',
     presetId: '',
-    docsUrl: 'https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/pid.md',
+    docsUrl: 'https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/models/pid.md',
     files: [
       {
-        label: 'PiD v1.5 2k→4K decoder (bf16)',
+        label: 'PiD v1.5 2k→4K decoder (bf16 safetensors)',
         category: 'diffusion',
-        filename: 'pid_v1pt5_res2kto4k_sr4x_flux_distill_4step_bf16.pth',
+        filename: 'pid_flux_2kto4k_v1pt5.safetensors',
         required: true,
-        url: 'https://huggingface.co/nvidia/PiD/resolve/main/checkpoints/PiD_v1pt5_res2kto4k_sr4x_official_flux_distill_4step/model_ema_bf16.pth'
+        url: 'https://huggingface.co/SceneWorks/pid-flux/resolve/main/pid_flux_2kto4k_v1pt5.safetensors'
       },
       {
         label: 'Gemma 2 2B text encoder GGUF Q4_K_M',
