@@ -10,6 +10,12 @@ import type { IncomingMessage } from 'http'
 import type { AppContext } from './types'
 import { isModelDirectoryKey } from '../shared/storage'
 import { resolveStoredPath } from '../shared/pathSecurity'
+import {
+  buildPidNormalizedSafetensorsHeader,
+  parseSafetensorsHeader,
+  safetensorsHeaderLength,
+  NET_PREFIX
+} from '../shared/pidTensorNames'
 
 export { resolveStoredPath } from '../shared/pathSecurity'
 
@@ -290,6 +296,126 @@ export function downloadFile(
     console.log(`[Backend] Starting download from ${url} to ${destPath}`)
     doDownload(url, 0)
   })
+}
+
+/** Header JSON of real-world safetensors models stays well under this;
+ * a larger "length" means the 8-byte magic was misread (not safetensors). */
+const SAFETENSORS_MAX_HEADER_BYTES = 64 * 1024 * 1024
+
+export type PidNormalizationResult = 'renamed' | 'skipped'
+
+/**
+ * Post-download fix for PiD conversions shipped without the `net.` tensor-name
+ * prefix (sd.cpp detects the PiD family from tensor-key prefixes — see
+ * src/shared/pidTensorNames.ts). Rewrites only the safetensors header:
+ * writes 8-byte length + new JSON + the original data section, byte-for-byte,
+ * into a temp file and atomically replaces the original. Everything that is
+ * not an unprefixed PiD file (already-prefixed nvfp4 variants, other
+ * families, non-safetensors files, truncated downloads) is left untouched.
+ */
+export async function normalizePidSafetensorsFile(
+  filePath: string
+): Promise<PidNormalizationResult> {
+  if (!filePath.toLowerCase().endsWith('.safetensors')) return 'skipped'
+
+  let handle: fs.promises.FileHandle
+  try {
+    handle = await fs.promises.open(filePath, 'r')
+  } catch {
+    return 'skipped'
+  }
+
+  try {
+    const stat = await handle.stat()
+    if (!stat.isFile()) return 'skipped'
+
+    const magic = Buffer.alloc(8)
+    const magicRead = await handle.read(magic, 0, 8, 0)
+    if (magicRead.bytesRead < 8) return 'skipped'
+    const headerLength = safetensorsHeaderLength(magic)
+    if (headerLength == null || headerLength < 2) return 'skipped'
+    if (headerLength > SAFETENSORS_MAX_HEADER_BYTES || 8 + headerLength > stat.size)
+      return 'skipped'
+
+    const headerBytes = Buffer.alloc(headerLength)
+    const headerRead = await handle.read(headerBytes, 0, headerLength, 8)
+    if (headerRead.bytesRead < headerLength) return 'skipped'
+    const dataLength = stat.size - 8 - headerLength
+
+    const normalized = buildPidNormalizedSafetensorsHeader(headerBytes.toString('utf8'), dataLength)
+    if (normalized.action !== 'rename') return 'skipped'
+
+    const tempPath = `${filePath}.normalize-${process.pid}-${Date.now()}.tmp`
+    const newHeaderBytes = Buffer.from(normalized.json, 'utf8')
+    try {
+      const out = fs.createWriteStream(tempPath, { flags: 'wx' })
+      await new Promise<void>((resolve, reject) => {
+        const dataStream = fs.createReadStream(filePath, { start: 8 + headerLength })
+        dataStream.on('error', reject)
+        out.on('error', reject)
+        out.on('finish', () => resolve())
+        const length = Buffer.alloc(8)
+        length.writeBigUInt64LE(BigInt(newHeaderBytes.length))
+        out.write(length, () => {
+          out.write(newHeaderBytes, () => {
+            dataStream.pipe(out)
+          })
+        })
+      })
+      const outHandle = await fs.promises.open(tempPath, 'r+')
+      try {
+        await outHandle.sync()
+      } finally {
+        await outHandle.close()
+      }
+
+      // Verify the temp file before replacing the original: the rewritten
+      // header must parse and carry the same tensors under net.-prefixed keys.
+      const check = await fs.promises.open(tempPath, 'r')
+      try {
+        const tempStat = await check.stat()
+        const checkMagic = Buffer.alloc(8)
+        const checkMagicRead = await check.read(checkMagic, 0, 8, 0)
+        const checkLength =
+          checkMagicRead.bytesRead === 8 ? safetensorsHeaderLength(checkMagic) : null
+        if (
+          checkLength == null ||
+          8 + checkLength > tempStat.size ||
+          tempStat.size - 8 - checkLength !== dataLength
+        ) {
+          throw new Error('rewritten safetensors header failed verification (length)')
+        }
+        const checkBytes = Buffer.alloc(checkLength)
+        const checkRead = await check.read(checkBytes, 0, checkLength, 8)
+        if (checkRead.bytesRead < checkLength) {
+          throw new Error('rewritten safetensors header failed verification (read)')
+        }
+        const parsed = parseSafetensorsHeader(checkBytes.toString('utf8'), dataLength)
+        if (
+          !parsed.ok ||
+          parsed.header.tensors.length !== normalized.renamed ||
+          parsed.header.tensors.some((tensor) => !tensor.key.startsWith(NET_PREFIX))
+        ) {
+          throw new Error('rewritten safetensors header failed verification (content)')
+        }
+      } finally {
+        await check.close()
+      }
+
+      await fs.promises.rename(tempPath, filePath)
+    } catch (error: unknown) {
+      try {
+        await fs.promises.unlink(tempPath)
+      } catch {
+        /* temp may not exist yet */
+      }
+      throw error
+    }
+
+    return 'renamed'
+  } finally {
+    await handle.close()
+  }
 }
 
 export function spawnLoggedProcess(

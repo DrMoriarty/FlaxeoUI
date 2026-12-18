@@ -2,7 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import type { Express } from 'express'
 import type { AppContext } from '../types'
-import { appendLog, errorMessage, modelDirectory } from '../utils'
+import { appendLog, errorMessage, modelDirectory, normalizePidSafetensorsFile } from '../utils'
 import { MODEL_DIRECTORY_KEYS, resolveModelDirectoryKey } from '../../shared/storage'
 import { backendHasBinaries } from '../sd'
 import { loadedModelStatus, stopLoadedModel } from '../loadedModel'
@@ -211,9 +211,31 @@ export function registerCoreRoutes(app: Express, ctx: AppContext): void {
     })
 
     void trackedDownload(ctx, id, downloadUrl, targetPath)
-      .then(() => {
+      .then(async () => {
         const task = ctx.state.downloads[id]
         if (!task || task.status === 'cancelled') return
+
+        // PiD conversions without the net. tensor-name prefix (e.g. the
+        // SceneWorks file in the pid pack) fail sd.cpp family detection with
+        // "cannot identify model family" — fix the header right after the
+        // download lands. Diffusion files only; anything that is not an
+        // unprefixed PiD safetensors file is left untouched inside the helper.
+        if (categoryKey === 'diffusion') {
+          try {
+            if ((await normalizePidSafetensorsFile(targetPath)) === 'renamed') {
+              appendLog(
+                ctx,
+                `[Download] added net. tensor-name prefix to ${safeFilename} (PiD family fix)\n`
+              )
+            }
+          } catch (error: unknown) {
+            appendLog(
+              ctx,
+              `[Download] PiD tensor-name normalization skipped for ${safeFilename}: ${errorMessage(error)}\n`
+            )
+          }
+        }
+
         task.status = 'completed'
         task.updatedAt = Date.now()
         invalidateModelsCache()
