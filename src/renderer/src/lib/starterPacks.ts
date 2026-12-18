@@ -52,6 +52,13 @@ export const HUB_PACK_META: Record<string, HubPackMeta> = {
     sizeGb: 9,
     minVramGb: 8
   },
+  pid: {
+    kind: 'edit',
+    tags: ['pid', 'pixel-space', 'fast'],
+    blurb: 'PiD v1.5 (FLUX): 2k→4K detailer, 4 steps. NSCLv1 (non-commercial).',
+    sizeGb: 9,
+    minVramGb: 8
+  },
   'chroma-radiance': {
     kind: 'image',
     tags: ['chroma', 'pixel-space'],
@@ -1677,6 +1684,47 @@ export const hubModels: HubModel[] = [
         filename: 'SSD-1B-A1111.safetensors',
         required: true,
         url: 'https://huggingface.co/segmind/SSD-1B/resolve/main/SSD-1B-A1111.safetensors'
+      }
+    ]
+  },
+  {
+    id: 'pid',
+    name: 'PiD v1.5 (FLUX)',
+    description:
+      'Pixel-space 2k→4K detailer over FLUX latents, 4-step distilled. Ships the official bf16 checkpoint ' +
+      '(convert it with sd-cli -M convert before first use), the Gemma 2 2B encoder, its tokenizer and the FLUX AE. ' +
+      'Needs a reference image. NSCLv1 license — non-commercial use only.',
+    presetId: '',
+    docsUrl: 'https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/pid.md',
+    files: [
+      {
+        label: 'PiD v1.5 2k→4K decoder (bf16)',
+        category: 'diffusion',
+        filename: 'pid_v1pt5_res2kto4k_sr4x_flux_distill_4step_bf16.pth',
+        required: true,
+        url: 'https://huggingface.co/nvidia/PiD/resolve/main/checkpoints/PiD_v1pt5_res2kto4k_sr4x_official_flux_distill_4step/model_ema_bf16.pth'
+      },
+      {
+        label: 'Gemma 2 2B text encoder GGUF Q4_K_M',
+        category: 'llm',
+        filename: 'gemma-2-2b-it-Q4_K_M.gguf',
+        required: true,
+        url: 'https://huggingface.co/unsloth/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf'
+      },
+      {
+        label: 'Gemma 2 tokenizer.json',
+        category: 'tokenizers',
+        filename: 'tokenizer.json',
+        required: true,
+        gated: true,
+        url: 'https://huggingface.co/google/gemma-2-2b/resolve/main/tokenizer.json'
+      },
+      {
+        label: 'FLUX backbone VAE',
+        category: 'vae',
+        filename: 'ae.safetensors',
+        required: true,
+        url: 'https://huggingface.co/nvidia/PiD/resolve/main/checkpoints/ae.safetensors'
       }
     ]
   }

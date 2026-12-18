@@ -1011,7 +1011,7 @@ export const MODEL_FAMILIES: ModelFamily[] = [
     ],
     defaults: { cfgScale: 1, steps: 4, width: 2048, height: 2048, vaeFormat: 'flux' },
     caps: caps({ refEdit: true, maxRefs: 1 }),
-    packIds: [],
+    packIds: ['pid'],
     support: 'manual',
     note: 'Needs a reference image. The Gemma tokenizer is gated on Hugging Face (accept the license first).'
   },
