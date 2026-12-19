@@ -159,6 +159,23 @@ export function humanizeCliError(raw: unknown): HumanizedError {
     }
   }
 
+  // Bare ggml abort (any expression, no "alloc") — sd.cpp abort()s with SIGABRT
+  // and the child dies with code === null. Sits below the OOM branch (an assert
+  // mentioning alloc is an out-of-memory case) and above the broad
+  // Cancelled/SIGTERM branch: an unexpected signal death must not read as
+  // "Cancelled".
+  if (/GGML_ASSERT.*failed/.test(text)) {
+    const expression = text.match(/GGML_ASSERT\s*\(([^)\n]+)\)\s*failed/)?.[1]
+    const location = text.match(/([\w./\\-]+\.(?:hpp|cpp|c|h|cc|cu):\d+)/)?.[1]
+    const where = expression ? `GGML_ASSERT(${expression}) failed` : 'internal assertion'
+    const at = location ? ` (${location})` : ''
+    return {
+      title: 'Backend crashed',
+      detail: `sd.cpp aborted on ${where}${at}.`,
+      hint: 'This is a stable-diffusion.cpp bug for the current input combination — copy the full log (Help → Logs) into a bug report against stable-diffusion.cpp.'
+    }
+  }
+
   if (/vae.*(not found|missing|failed to load)|failed to load.*vae/i.test(text)) {
     return {
       title: 'VAE missing or failed',

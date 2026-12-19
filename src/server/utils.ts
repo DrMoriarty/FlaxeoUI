@@ -472,17 +472,26 @@ export function spawnLoggedProcess(
 
 export function waitForProcess(
   child: ChildProcess,
-  label: string
+  label: string,
+  options: { isCancelled?: () => boolean } = {}
 ): Promise<{ cancelled: boolean }> {
   return new Promise((resolve, reject) => {
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       const ts = new Date().toISOString().split('T')[1].split('.')[0]
       console.log(`\n${'='.repeat(80)}`)
       console.log(`[${ts}] [${label}] Process exited with code: ${code}`)
       console.log(`${'='.repeat(80)}\n`)
       if (code === 0) resolve({ cancelled: false })
-      else if (code === null) resolve({ cancelled: true })
-      else reject(new Error(`CLI exited with code ${code}`))
+      else if (code === null) {
+        // Only the server itself sends signals to the child (cancel route →
+        // SIGTERM, server shutdown → default signal); an unexpected signal
+        // death (SIGABRT/SIGSEGV from a crash) must NOT read as "Cancelled".
+        if (options.isCancelled?.()) resolve({ cancelled: true })
+        else
+          reject(
+            new Error(`CLI exited on ${signal || 'a signal'} (code null) — the backend crashed`)
+          )
+      } else reject(new Error(`CLI exited with code ${code}`))
     })
     child.on('error', reject)
   })

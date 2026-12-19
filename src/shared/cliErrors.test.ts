@@ -46,6 +46,33 @@ describe('humanizeCliError', () => {
     assert.equal(result.title, 'Cancelled')
   })
 
+  it('maps a bare GGML_ASSERT abort as a backend crash, not a cancel', () => {
+    const result = humanizeCliError(
+      [
+        'CLI exited on SIGABRT (code null) — the backend crashed',
+        'ggml_backend_sched: GGML_ASSERT(txt->ne[1] + img->ne[1] == pe->ne[3]) failed',
+        'z_image.hpp:867'
+      ].join('\n')
+    )
+    assert.equal(result.title, 'Backend crashed')
+    assert.match(result.detail, /GGML_ASSERT\(txt->ne\[1\] \+ img->ne\[1\] == pe->ne\[3\]\)/)
+    assert.match(result.detail, /z_image\.hpp:867/)
+    assert.match(result.hint || '', /bug report/i)
+  })
+
+  it('maps an assert without a file location still as a crash', () => {
+    const result = humanizeCliError('GGML_ASSERT(some_invariant) failed')
+    assert.equal(result.title, 'Backend crashed')
+    assert.match(result.detail, /some_invariant/)
+  })
+
+  it('classifies an OOM assert ahead of the crash branch', () => {
+    const result = humanizeCliError(
+      'GGML_ASSERT(ggml_can_multiply_tensor(dst, a, b)) failed: buffer size = 2.7 GB alloc'
+    )
+    assert.equal(result.title, 'Out of memory')
+  })
+
   it('names a rejected flag', () => {
     const result = humanizeCliError(
       'CLI exited with code 1\nerror: unknown argument: --chroma-enable-t5-mask'

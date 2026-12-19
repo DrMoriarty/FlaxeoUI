@@ -265,7 +265,11 @@ async function runCli(
   ctx.state.cliProcess.stderr?.on('data', onChunk)
 
   try {
-    return await waitForProcess(ctx.state.cliProcess, label)
+    return await waitForProcess(ctx.state.cliProcess, label, {
+      // Only the cancel route / shutdown cleanup ever signal cliProcess; the
+      // flag is what separates a user cancel from an unexpected crash.
+      isCancelled: () => ctx.state.cliCancelRequested
+    })
   } catch (error: unknown) {
     // Attach recent process output so humanizeCliError can detect OOM / missing files.
     // The spawn header ("====", "[label] Command: .../sd-cli", "[label] Args: ...",
