@@ -166,8 +166,12 @@ async function scrollToEnd(): Promise<void> {
 }
 
 watch(
+  // Scroll only when rows are ADDED (generation); deleting images must not
+  // yank the viewport to the bottom.
   () => rows.value.length,
-  () => void scrollToEnd()
+  (next, prev) => {
+    if (next > (prev ?? 0)) void scrollToEnd()
+  }
 )
 watch(
   () => sessions.activeId,
