@@ -248,7 +248,13 @@ function defaultRoleFor(list: RowInput[]): InputRole {
   const has = (role: InputRole): boolean => list.slice(0, -1).some((i) => i.role === role)
   if (mode.value === 'edit') return has('start') && canReference.value ? 'reference' : 'start'
   if (mode.value === 'video')
-    return !has('start') ? 'start' : !has('end') ? 'end' : canReference.value ? 'reference' : 'start'
+    return !has('start')
+      ? 'start'
+      : !has('end')
+        ? 'end'
+        : canReference.value
+          ? 'reference'
+          : 'start'
   return canReference.value ? 'reference' : 'start'
 }
 
@@ -462,9 +468,7 @@ defineExpose({ focus, reuse, addFiles })
       <div
         class="no-scrollbar flex min-w-0 flex-1 flex-wrap items-center gap-x-0.5 gap-y-1 overflow-x-auto [&>*]:shrink-0"
       >
-        <label
-          class="mr-1 inline-flex h-8 items-center rounded-md"
-        >
+        <label class="mr-1 inline-flex h-8 items-center rounded-md">
           <span class="sr-only">What to make</span>
           <Select
             :model-value="mode"
@@ -479,6 +483,18 @@ defineExpose({ focus, reuse, addFiles })
           :kind="mode === 'video' ? 'video' : mode === 'edit' ? 'edit' : 'image'"
           @update="emit('updateSetup', $event)"
         />
+
+        <button
+          type="button"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          :class="optionsOpen ? 'bg-accent text-foreground' : 'text-muted-foreground'"
+          :aria-pressed="optionsOpen"
+          aria-label="Model options"
+          v-tip="{ text: 'Model options', keys: 'Mod+.' }"
+          @click="emit('toggleOptions')"
+        >
+          <SlidersHorizontal class="size-4" />
+        </button>
 
         <SizeMenu
           :width="setup.width"
@@ -691,18 +707,6 @@ defineExpose({ focus, reuse, addFiles })
             />
           </PopoverContent>
         </Popover>
-        <button
-          type="button"
-          class="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] hover:bg-accent"
-          :class="optionsOpen ? 'bg-accent text-foreground' : 'text-muted-foreground'"
-          :aria-pressed="optionsOpen"
-          aria-label="Model options"
-          v-tip="{ text: 'Model options', keys: 'Mod+.' }"
-          @click="emit('toggleOptions')"
-        >
-          <SlidersHorizontal class="size-4" />
-          <span class="hidden xl:inline">Options</span>
-        </button>
         <button
           v-if="busy"
           type="button"
