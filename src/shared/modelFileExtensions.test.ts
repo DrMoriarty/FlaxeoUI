@@ -75,6 +75,20 @@ describe('model file extension filtering', () => {
     assert.deepEqual(extensionsForDirectoryKey('llm_vision'), extensionsForCategory('llmVision'))
   })
 
+  it('keeps gguf and safetensors for llm, drops repository clutter', () => {
+    const files = [
+      'gemma-2-2b-it-Q4_K_M.gguf',
+      'gemma-2-2b-it_elm_bf16.safetensors',
+      'LICENSE',
+      'README.md',
+      'notes'
+    ]
+    assert.deepEqual(filterByExtensions(files, extensionsForCategory('llm')), [
+      'gemma-2-2b-it-Q4_K_M.gguf',
+      'gemma-2-2b-it_elm_bf16.safetensors'
+    ])
+  })
+
   it('keeps only safetensors for embeddings_connectors via the directory key mapping', () => {
     assert.deepEqual(
       extensionsForDirectoryKey('embeddings_connectors'),

@@ -56,7 +56,7 @@ export const HUB_PACK_META: Record<string, HubPackMeta> = {
     kind: 'edit',
     tags: ['pid', 'pixel-space', 'fast'],
     blurb: 'PiD v1.5 (FLUX): 2k→4K detailer, 4 steps. NSCLv1 (non-commercial).',
-    sizeGb: 5,
+    sizeGb: 9,
     minVramGb: 8
   },
   'chroma-radiance': {
@@ -1705,11 +1705,11 @@ export const hubModels: HubModel[] = [
         url: 'https://huggingface.co/SceneWorks/pid-flux/resolve/main/pid_flux_2kto4k_v1pt5.safetensors'
       },
       {
-        label: 'Gemma 2 2B text encoder GGUF Q4_K_M',
+        label: 'Gemma 2 2B text encoder (bf16 safetensors)',
         category: 'llm',
-        filename: 'gemma-2-2b-it-Q4_K_M.gguf',
+        filename: 'gemma-2-2b-it_elm_bf16.safetensors',
         required: true,
-        url: 'https://huggingface.co/unsloth/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf'
+        url: 'https://huggingface.co/Kijai/Gemma2_comfy/resolve/main/gemma-2-2b-it_elm_bf16.safetensors'
       },
       {
         label: 'Gemma 2 tokenizer.json',
