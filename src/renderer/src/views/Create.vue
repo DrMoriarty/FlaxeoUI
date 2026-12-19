@@ -248,6 +248,11 @@ function animate(file: string): void {
 
 function useAsReference(file: string): void {
   if (inputs.value.some((input) => input.file === file)) return
+  // Models without reference editing crash sd-cli when fed -r (Z-Image Turbo, etc.).
+  if (!family.value?.caps.refEdit) {
+    toast.error(`${family.value?.name || 'This model'} doesn't support reference images.`)
+    return
+  }
   inputs.value = [...inputs.value, { file, role: 'reference' }]
   toast.success('Added as a reference')
 }

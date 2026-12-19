@@ -103,15 +103,20 @@ export function useCreateJob() {
   function submit(request: CreateRequest): string {
     const config = configStore.configFor(SURFACE[request.mode])
     if (!mainModel(config)) return 'Choose a model first.'
+    const family = setupFamily(pickSetup(config))
     // Video mode only runs native video models or an SD 1.5 checkpoint with an
     // AnimateDiff motion module — block plain SD 1.x / 2.x checkpoints at submit
     // (same rule the server preflights) instead of failing inside sd-cli.
     if (request.mode === 'video') {
-      const motionIssue = videoMotionIssue(setupFamily(pickSetup(config)), !!config.motionModule)
+      const motionIssue = videoMotionIssue(family, !!config.motionModule)
       if (motionIssue) return motionIssue
     }
     if (request.mode === 'edit' && !request.inputs.some((i) => i.role !== 'mask')) {
       return 'Attach the image you want to edit.'
+    }
+    // sd-cli hard-crashes (GGML assert) when a model without reference editing gets -r.
+    if (request.inputs.some((i) => i.role === 'reference') && !family?.caps.refEdit) {
+      return `${family?.name || 'This model'} doesn't support reference images.`
     }
 
     const payload = buildPayload(request)

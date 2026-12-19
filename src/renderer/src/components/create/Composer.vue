@@ -31,6 +31,7 @@ import StyleKitDialog from './StyleKitDialog.vue'
 import { apiPostForm, getOutputUrl } from '@/services/api'
 import { useLibraryStore } from '@/stores/library'
 import { useToast } from '@/composables/useToast'
+import { setupFamily } from '../../../../shared/modelFamilies'
 import type { ModelSetup } from '../../../../shared/modelSetup'
 import type { CreateMode, InputRole, RowInput } from '../../../../shared/sessions'
 import type { StyleKit } from '../../../../shared/library'
@@ -172,6 +173,14 @@ const roleInfo = (role: InputRole): RoleInfo | undefined =>
   ROLES[mode.value].find((r) => r.value === role)
 const roleLabel = (role: InputRole): string => roleInfo(role)?.label || role
 
+/** Only edit/reference models (caps.refEdit) can take a reference image. */
+const canReference = computed(() => !!setupFamily(props.setup)?.caps.refEdit)
+
+/** Role menu entries the current model family can actually use. */
+const roleOptions = computed<RoleInfo[]>(() =>
+  canReference.value ? ROLES[mode.value] : ROLES[mode.value].filter((r) => r.value !== 'reference')
+)
+
 /** One word for the tile; the menu has the full name and explanation. */
 const SHORT: Record<CreateMode, Partial<Record<InputRole, string>>> = {
   image: {
@@ -201,20 +210,28 @@ const placeholder = computed(() =>
       : 'Describe what you want to see'
 )
 
-/** Keep roles valid when the mode changes (e.g. a ControlNet image moving to Video). */
-watch(mode, (next) => {
-  const allowed = ROLES[next].map((r) => r.value)
+/** Keep roles valid when the mode changes or the model family changes
+ * (e.g. a reference image dropped onto a model without reference editing). */
+watch([mode, canReference], () => {
+  const allowed = roleOptions.value.map((r) => r.value)
   inputs.value = inputs.value.map((input, index) =>
-    allowed.includes(input.role) ? input : { ...input, role: defaultRole(next, index) }
+    allowed.includes(input.role) ? input : { ...input, role: defaultRole(mode.value, index) }
   )
 })
 
 function defaultRole(target: CreateMode, index: number): InputRole {
   const taken = (role: InputRole): boolean =>
     inputs.value.some((input, i) => i !== index && input.role === role)
-  if (target === 'edit') return taken('start') ? 'reference' : 'start'
-  if (target === 'video') return !taken('start') ? 'start' : !taken('end') ? 'end' : 'reference'
-  return 'reference'
+  if (target === 'edit') return taken('start') && canReference.value ? 'reference' : 'start'
+  if (target === 'video')
+    return !taken('start')
+      ? 'start'
+      : !taken('end')
+        ? 'end'
+        : canReference.value
+          ? 'reference'
+          : 'start'
+  return canReference.value ? 'reference' : 'start'
 }
 
 function addFiles(names: string[]): void {
@@ -229,9 +246,10 @@ function addFiles(names: string[]): void {
 
 function defaultRoleFor(list: RowInput[]): InputRole {
   const has = (role: InputRole): boolean => list.slice(0, -1).some((i) => i.role === role)
-  if (mode.value === 'edit') return has('start') ? 'reference' : 'start'
-  if (mode.value === 'video') return !has('start') ? 'start' : !has('end') ? 'end' : 'reference'
-  return 'reference'
+  if (mode.value === 'edit') return has('start') && canReference.value ? 'reference' : 'start'
+  if (mode.value === 'video')
+    return !has('start') ? 'start' : !has('end') ? 'end' : canReference.value ? 'reference' : 'start'
+  return canReference.value ? 'reference' : 'start'
 }
 
 async function upload(files: File[]): Promise<void> {
@@ -378,7 +396,7 @@ defineExpose({ focus, reuse, addFiles })
           <PopoverContent side="top" align="start" class="w-72 p-1">
             <p class="px-2.5 pb-1 pt-1.5 text-xs text-muted-foreground">Use this image as</p>
             <button
-              v-for="role in ROLES[mode]"
+              v-for="role in roleOptions"
               :key="role.value"
               type="button"
               class="flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left hover:bg-accent"
